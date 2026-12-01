@@ -1,0 +1,90 @@
+{
+  "type": "object",
+  "properties": {
+    "account_holders": {
+      "type": "array",
+      "description": "Every account holder named on the statement, one name per item.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "institution_name": {
+      "type": "string",
+      "description": "Bank or credit union name. Null if not shown in the document."
+    },
+    "account_type": {
+      "type": "string",
+      "description": "Account type, such as checking or savings. Null if not shown in the document."
+    },
+    "account_number_last4": {
+      "type": "string",
+      "description": "Last four digits of the account number only. Null if not shown in the document."
+    },
+    "statement_period_start": {
+      "type": "string",
+      "description": "First day of the statement period. Null if not shown in the document."
+    },
+    "statement_period_end": {
+      "type": "string",
+      "description": "Last day of the statement period. Null if not shown in the document."
+    },
+    "beginning_balance": {
+      "type": "number",
+      "description": "Balance at the start of the period. Null if not shown in the document."
+    },
+    "ending_balance": {
+      "type": "number",
+      "description": "Balance at the end of the period. Null if not shown in the document."
+    },
+    "total_deposits": {
+      "type": "number",
+      "description": "Total deposits in the period. Null if not shown in the document."
+    },
+    "total_withdrawals": {
+      "type": "number",
+      "description": "Total withdrawals in the period, as a positive number. Null if not shown in the document."
+    },
+    "payroll_deposits": {
+      "type": "array",
+      "description": "Each deposit from an employer: described as payroll, salary, direct deposit (DIR DEP), or an ACH credit from an employer. Empty if none.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Deposit date, including the year from the statement period."
+          },
+          "description": {
+            "type": "string",
+            "description": "Transaction description as printed."
+          },
+          "amount": {
+            "type": "number",
+            "description": "Deposit amount."
+          }
+        }
+      }
+    },
+    "other_deposits": {
+      "type": "array",
+      "description": "Every other deposit or credit in the period, so a reviewer can apply their own large-deposit rule. Empty if none.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Deposit date, including the year."
+          },
+          "description": {
+            "type": "string",
+            "description": "Transaction description as printed."
+          },
+          "amount": {
+            "type": "number",
+            "description": "Deposit amount."
+          }
+        }
+      }
+    }
+  }
+}

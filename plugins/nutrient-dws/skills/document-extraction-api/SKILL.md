@@ -3,7 +3,8 @@ name: document-extraction-api
 description: >-
   Use the Nutrient Data Extraction API to parse whole documents into Markdown or spatial
   elements, extract named fields such as invoice totals with source citations, classify
-  documents against labels, or detect document boundaries in a merged packet.
+  documents against labels, or detect document boundaries in a merged packet. For loan files
+  or mortgage packets (pay stubs, bank statements, appraisals), use loan-file-review.
 license: MIT
 metadata:
   author: nutrient-sdk

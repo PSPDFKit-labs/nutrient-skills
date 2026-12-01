@@ -71,6 +71,14 @@
         "authentication": "ON_USE"
       },
       "category": "Document Processing"
+    },
+    {
+      "name": "loan-file-review",
+      "source": {
+        "source": "local",
+        "path": "./plugins/loan-file-review"
+      },
+      "category": "Document Processing"
     }
   ]
 }
