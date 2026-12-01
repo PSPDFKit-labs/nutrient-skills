@@ -1,0 +1,29 @@
+{
+ "metrics": {
+  "pagesProcessed": 3,
+  "processingTimeMs": 3027
+ },
+ "output": {
+  "segments": [
+   {
+    "boundaryConfidence": 1,
+    "endPage": 1,
+    "pageCount": 1,
+    "startPage": 1
+   },
+   {
+    "boundaryConfidence": 0.99003094,
+    "endPage": 2,
+    "pageCount": 1,
+    "startPage": 2
+   },
+   {
+    "boundaryConfidence": 0.99729097,
+    "endPage": 3,
+    "pageCount": 1,
+    "startPage": 3
+   }
+  ]
+ },
+ "status": 200
+}

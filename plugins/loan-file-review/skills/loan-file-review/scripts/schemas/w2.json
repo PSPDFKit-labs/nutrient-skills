@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "employee_name": {
+      "type": "string",
+      "description": "Employee's name. Null if not shown in the document."
+    },
+    "employer_name": {
+      "type": "string",
+      "description": "Employer's name. Null if not shown in the document."
+    },
+    "tax_year": {
+      "type": "string",
+      "description": "Tax year. Null if not shown in the document."
+    },
+    "wages_tips_other_compensation": {
+      "type": "number",
+      "description": "Box 1, wages, tips, other compensation. Null if not shown in the document."
+    },
+    "federal_income_tax_withheld": {
+      "type": "number",
+      "description": "Box 2, federal income tax withheld. Null if not shown in the document."
+    }
+  }
+}

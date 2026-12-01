@@ -1,0 +1,35 @@
+{
+ "metrics": {
+  "pagesProcessed": 1,
+  "processingTimeMs": 1232
+ },
+ "output": {
+  "classification": {
+   "label": "bank_statement",
+   "predictions": [
+    {
+     "label": "bank_statement",
+     "score": 0.9083082
+    },
+    {
+     "label": "other",
+     "score": 0.82683444
+    },
+    {
+     "label": "pay_stub",
+     "score": 0.014427274
+    },
+    {
+     "label": "w2",
+     "score": 0.01400954
+    },
+    {
+     "label": "appraisal",
+     "score": 0.0056590694
+    }
+   ],
+   "score": 0.9083082
+  }
+ },
+ "status": 200
+}
