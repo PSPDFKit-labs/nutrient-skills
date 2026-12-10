@@ -158,6 +158,25 @@ def test_split_validation_and_fallback_flag():
         assert "split failed" in doc["review"][0]["reason"]
 
 
+def test_saved_connector_tool_results_are_unwrapped_or_refused():
+    native = fx("split-loan-file.json")
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        # A connector tool result nests the native body under "result", next to run metadata.
+        (d / "split-loan-file.json").write_text(json.dumps(
+            {"run_id": "RUN", "status": "succeeded", "result": native, "output_assets": []}))
+        body = R.load_saved_response(d, "split", "loan-file.pdf")
+        assert body["output"]["segments"] == native["output"]["segments"]
+        # A compact summary has no citations, so it is refused rather than half-used.
+        (d / "extract-loan-file.json").write_text(json.dumps(
+            {"run_id": "RUN", "status": "succeeded", "result_summary": {"data": {}}}))
+        try:
+            R.load_saved_response(d, "extract", "loan-file.pdf")
+            raise AssertionError("summary-only tool result was accepted")
+        except R.ApiError as e:
+            assert "native result" in str(e)
+
+
 # --- cross-document checks --------------------------------------------------------------------
 def checks_for(*docs):
     return {c["check"]: c for c in R.reconcile(list(docs))}

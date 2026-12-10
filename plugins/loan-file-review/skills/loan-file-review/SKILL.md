@@ -115,9 +115,13 @@ checks from the saved responses:
    `uv run <skill-dir>/scripts/review_loan_file.py --input /abs/file.pdf --from-responses /abs/resp --out /abs/loan-review.json`
    (without `uv`, `python3` with `pypdf>=7.1.1,<8`; this mode needs no key or `httpx`).
 
-Save each response exactly as returned; a body without the `output` wrapper also works. Never
-write or edit a response yourself. If the split doesn't cover every page, the script treats the
-whole file as one document and flags it. The saved responses hold full borrower data: keep them
+Save each response as the **native result file**: download it with the run's
+`output_assets` → `download_request` and save the downloaded body unchanged. Don't save the tool
+result shown in chat: it can be a compact summary without citations, and it carries short-lived
+download credentials that don't belong in a file. (The script still accepts a tool result that
+nests the native body under `result`, and refuses a summary-only one.) A body without the
+`output` wrapper also works. Never write or edit a response yourself. If the split doesn't cover
+every page, the script treats the whole file as one document and flags it. The saved responses hold full borrower data: keep them
 private and delete them after the review.
 
 ## Reading the result

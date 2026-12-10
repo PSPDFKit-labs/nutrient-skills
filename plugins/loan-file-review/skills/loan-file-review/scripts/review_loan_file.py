@@ -729,7 +729,9 @@ class SavedResponses:
 
 def load_saved_response(directory: Path, endpoint: str, name: str) -> dict:
     """One saved response. A body without the "output" wrapper (as some connectors return it) is
-    wrapped. Files over 10 MB or that aren't a JSON object are refused."""
+    wrapped, and a connector tool result that nests the native body under "result" is unwrapped.
+    A compact tool result with only a "result_summary" is refused: it has no citations. Files over
+    10 MB or that aren't a JSON object are refused."""
     path = directory / f"{endpoint}-{Path(name).stem}.json"
     if not path.is_file() or path.is_symlink():
         raise ApiError(f"{endpoint}: no saved response {path.name}")
@@ -741,6 +743,12 @@ def load_saved_response(directory: Path, endpoint: str, name: str) -> dict:
         raise ApiError(f"{endpoint}: {path.name} is not valid JSON") from None
     if not isinstance(body, dict):
         raise ApiError(f"{endpoint}: {path.name} is not a JSON object")
+    if "output" not in body and isinstance(body.get("result"), dict) \
+            and isinstance(body["result"].get("output"), dict):
+        body = body["result"]
+    if "output" not in body and "result_summary" in body:
+        raise ApiError(f"{endpoint}: {path.name} is a compact connector summary without "
+                       "citations; save the downloaded native result instead")
     if "output" not in body and any(k in body for k in ("segments", "classification", "data")):
         body = {"output": body}
     return body
