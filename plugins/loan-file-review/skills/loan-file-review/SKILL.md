@@ -95,8 +95,10 @@ checks from the saved responses:
    It checks the page count against the cost gate (exit 2: ask the user first, as above), writes
    `manifest.json` tying the folder to this PDF, and prints the labels and extract settings. Get
    the data-use confirmation from "Before you run it" before the first connector call.
-1. **Split** the whole PDF. Save the response as `resp/split-<stem>.json`, where `<stem>` is the
-   PDF's file name without `.pdf`.
+1. **Split** the whole PDF with the connector's `split_document` tool. Save the response as
+   `resp/split-<stem>.json`, where `<stem>` is the PDF's file name without `.pdf`. If the
+   connector doesn't list `split_document`, ask the user to refresh or reconnect the Nutrient
+   connector: a connection made before the tool was added can keep the older tool list.
 2. For each segment, **cut its pages into their own PDF** (classify and extract must run on the
    segment, not the whole file, or the page numbers will be wrong). **Classify** it with these
    labels and save `resp/classify-<stem>-p<start>-<end>.json`, pages 1-based and inclusive (a
