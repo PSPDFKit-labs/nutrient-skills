@@ -19,12 +19,15 @@ All paths below are relative to this skill's directory (the directory containing
 uv run scripts/make-pdf.py --input report.md --out report.pdf
 ```
 
-The `markdown-it-py` and `nutrient-dws` packages are fetched automatically on first use.
+uv resolves the script's isolated dependencies, including the Nutrient Python SDK 5.x.
+Use new output paths on a local filesystem supporting hard links. The helper won't replace
+existing PDFs or HTML files. It limits PDF responses to 512 MiB. If a Build times out or
+saving fails, check what was processed before submitting again.
 
 ## Common Tasks
 
 - Standard PDF from Markdown: `uv run scripts/make-pdf.py --input notes.md --out notes.pdf`
-- Accessible PDF/UA (tagged, for WCAG/ADA/EAA requirements): add `--accessible`
+- Request tagged PDF/UA: add `--accessible` only where Build supports `pdfua`. Confirm support first: the [Processor guide](https://www.nutrient.io/guides/dws-processor/tools-and-api/pdfua-api.md) shows this output but the public `BuildOutput` schema omits it. Never silently substitute an untagged PDF or submit a second tagging job.
 - Archival PDF/A: add `--pdfa` (conformance via `--pdfa-level`, one of `pdfa-1a/1b/2a/2b/2u/3a/3u`, default `pdfa-2b`; only valid together with `--pdfa`)
 - Draft watermark: add `--watermark DRAFT`
 - Memo layout instead of the default document layout: `--template memo`
@@ -96,4 +99,4 @@ Generation is one step. Related operations live in sibling plugins from the same
 Before calling this skill done after changes:
 
 - `uv run scripts/smoke-test.py` — offline (no network, no key): every template x theme combination, Markdown feature survival (headings, tables, code blocks), verifier checks against constructed fixtures, and batch discovery.
-- Generate one real PDF if a key is available; for compliance outputs let the built-in verification run (or run `verify-pdf.py` explicitly) rather than only checking the file is non-empty.
+- Only with explicit approval for the data, processing and spend, generate one real PDF. For compliance outputs let the built-in verification run (or run `verify-pdf.py` explicitly) rather than only checking the file is non-empty.
