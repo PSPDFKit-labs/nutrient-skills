@@ -1,33 +1,21 @@
-# Nutrient DWS Reference Index
+# Processor reference index
 
-Use this folder as a modular cookbook. Keep `SKILL.md` loaded as the router and open only the reference file that matches the task at hand.
+Start with [SKILL.md](../SKILL.md) for file commands and the isolated Python helper runtime.
+For other tasks, read only the matching reference. Unless marked otherwise, JSON examples are
+Build instructions, not SDK arguments or a complete HTTP request.
 
-## Reference map
+| Need | Reference |
+| --- | --- |
+| Endpoint choice, authorization, transport, limits and billing | [Request basics](request-basics.md) |
+| An existing app or worker, ordered merge, asynchronous jobs and handoff | [Integration](integration.md) |
+| HTML and assets, URLs, Office, rendered images and text formats | [Generation and conversion](generation-and-conversion.md) |
+| Merge, split, reorder, rotate, add or flatten pages | [PDF manipulation](pdf-manipulation.md) |
+| Searchable PDF, plain text, tables and key-value pairs | [Extraction and OCR](extraction-and-ocr.md) |
+| Redaction, watermarking, form values, passwords and digital signatures | [Security, signing and forms](security-signing-and-forms.md) |
+| PDF/A, PDF/UA handoff, optimization and linearization | [Compliance and optimization](compliance-and-optimization.md) |
+| Multi-step ordering, mixed packets and temporary Python workflows | [Workflow recipes](workflow-recipes.md) |
+| Missing methods, wrong responses, uncertain jobs and recovery | [Troubleshooting](troubleshooting.md) |
 
-- [request-basics.md](request-basics.md)
-  Endpoint model, authentication, multipart vs JSON requests, credits, limits, and common errors.
-
-- [generation-and-conversion.md](generation-and-conversion.md)
-  PDF generation from HTML or URLs, Office/image conversion, and output-format selection.
-
-- [pdf-manipulation.md](pdf-manipulation.md)
-  Merge, split, reorder, rotate, and flatten PDF workflows.
-
-- [extraction-and-ocr.md](extraction-and-ocr.md)
-  OCR, text extraction, table extraction, and key-value workflows.
-
-- [security-signing-and-forms.md](security-signing-and-forms.md)
-  Redaction, watermarking, signing, form fill, and password-protected PDFs.
-
-- [compliance-and-optimization.md](compliance-and-optimization.md)
-  PDF/A archival output, PDF/UA auto-tagging, PDF optimization, and linearization.
-
-- [workflow-recipes.md](workflow-recipes.md)
-  Sequencing guidance for common multi-step business document workflows.
-
-## Official docs
-
-- [Processor API overview](https://www.nutrient.io/api/processor-api/)
-- [General documentation](https://www.nutrient.io/api/documentation/)
-- [Tools and APIs](https://www.nutrient.io/api/documentation/tools-and-api/)
-- [API playground](https://dashboard.nutrient.io/processor-api/playground/)
+Check the [operation reference](https://www.nutrient.io/api/reference/public/) and the
+[task guides](https://www.nutrient.io/guides/dws-processor/tools-and-api.md) before extending
+an example. Don't infer a dedicated endpoint's body from a Build or CLI example.

@@ -60,8 +60,8 @@ skill stops at the chunk JSONL.
 ## Dependency: `document-extraction-api`
 
 This skill calls `document-extraction-api` under the hood. **Read that skill first** for mode
-selection, key setup, and credit-cost guidance. `chunk.py` reuses its `create_client()` helper
-and `client.parse(..., output_format="spatial")` call — it does not re-implement the API call.
+selection, key setup, and credit-cost guidance. `chunk.py` reuses its SDK 5 `parse_document()`
+helper with spatial output. It does not submit a separate parsing request.
 
 The extraction skill must be present in the same plugin at
 `../document-extraction-api/scripts/`. If it lives elsewhere, set `PARSE_SCRIPT_PATH` to its
@@ -110,8 +110,8 @@ uv run scripts/chunk.py --input doc.pdf --out chunks.jsonl \
   [--min-confidence 0.0] [--skip-pictures] [--yes]
 ```
 
-- `--out -` writes JSONL to stdout; otherwise to the named file (created with `0600`
-  permissions — the JSONL carries extracted document text).
+- `--out -` writes JSONL to stdout. Otherwise choose a new path on a filesystem supporting
+  hard links. File output is private (`0600`) because JSONL carries extracted document text.
 - Credit usage is printed to **stderr** after the parse call.
 
 ## Provenance chunk schema
@@ -196,7 +196,7 @@ provider import for your stack — no embedding library is a dependency of this 
 
 - Always require spatial output — Markdown output loses provenance and is rejected.
 - Preserve the printed credit-usage summary so the operator can observe per-call cost.
-- Reuse `document-extraction-api`'s `create_client()` and `client.parse()`; do not re-implement
+- Reuse `document-extraction-api`'s `parse_document()`; do not re-implement
   the API call or mode-selection logic.
 
 ## Reference map

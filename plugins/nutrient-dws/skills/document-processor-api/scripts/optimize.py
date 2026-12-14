@@ -1,24 +1,20 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
 
-import argparse
-import asyncio
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import create_client, write_binary_output, read_json_file, parse_json_string, handle_error
+from lib.common import Parser, UserError, json_options, run
+from lib.processor import build
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(
+def main() -> None:
+    parser = Parser(
         description="Optimize PDF size and quality.",
         epilog="Example: uv run scripts/optimize.py --input large.pdf --out optimized.pdf --options-json '{\"mrcCompression\":true}'",
     )
-    parser.add_argument("--input", required=True, help="Path or URL to the input PDF.")
+    parser.add_argument(
+        "--input", required=True, help="Path or HTTPS URL to the input PDF."
+    )
     parser.add_argument("--out", required=True, help="Output file path.")
     parser.add_argument(
         "--options-json-file",
@@ -26,23 +22,28 @@ async def main() -> None:
         help="Path to JSON file with optimization options.",
     )
     parser.add_argument(
-        "--options-json", dest="options_json", help="JSON string with optimization options."
+        "--options-json",
+        dest="options_json",
+        help="JSON string with optimization options.",
     )
     args = parser.parse_args()
 
-    options = None
-    if args.options_json_file:
-        options = read_json_file(args.options_json_file)
-    if args.options_json:
-        options = parse_json_string(args.options_json)
+    options = json_options(args.options_json_file, args.options_json)
+    from nutrient_dws import OptimizePdf
 
-    client = create_client()
-    result = await client.optimize(args.input, options)
-    write_binary_output(result, args.out)
+    if not options:
+        options = {"imageOptimizationQuality": 2}
+    try:
+        validated = OptimizePdf.model_validate(options, strict=True)
+    except ValueError:
+        raise UserError("Check the types of the PDF optimization options.") from None
+    quality = validated.image_optimization_quality
+    if validated.model_extra or (quality is not None and not 1 <= quality <= 4):
+        raise UserError(
+            "Use OptimizePdf fields only; imageOptimizationQuality ranges from 1 to 4."
+        )
+    build([{"file": args.input}], args.out, output={"type": "pdf", "optimize": options})
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)

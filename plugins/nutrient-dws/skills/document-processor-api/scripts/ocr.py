@@ -1,40 +1,35 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
 
-import argparse
-import asyncio
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import create_client, write_binary_output, parse_csv, handle_error
+from lib.common import Parser, parse_csv, run
+from lib.processor import build
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(
+def main() -> None:
+    parser = Parser(
         description="Run OCR on a document.",
         epilog="Example: uv run scripts/ocr.py --input scan.pdf --languages english --out scan-ocr.pdf",
     )
-    parser.add_argument("--input", required=True, help="Path or URL to the input document.")
     parser.add_argument(
-        "--languages", required=True, help="Comma-separated language(s) for OCR (e.g. english,german)."
+        "--input", required=True, help="Path or HTTPS URL to the input document."
+    )
+    parser.add_argument(
+        "--languages",
+        required=True,
+        help="Comma-separated language(s) for OCR (e.g. english,german).",
     )
     parser.add_argument("--out", required=True, help="Output file path.")
     args = parser.parse_args()
 
     languages = parse_csv(args.languages)
-    language_arg = languages[0] if len(languages) == 1 else languages
-
-    client = create_client()
-    result = await client.ocr(args.input, language_arg)
-    write_binary_output(result, args.out)
+    action = {
+        "type": "ocr",
+        "language": languages[0] if len(languages) == 1 else languages,
+    }
+    build([{"file": args.input, "actions": [action]}], args.out)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)

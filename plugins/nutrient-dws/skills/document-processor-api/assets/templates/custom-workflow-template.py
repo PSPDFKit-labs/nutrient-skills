@@ -1,45 +1,52 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
+"""Copy to a private directory. Set SKILL_DIR to the trusted installed skill root."""
 
-import argparse
-import asyncio
+import os
 import sys
 from pathlib import Path
 
-from nutrient_dws.builder.constant import BuildActions
+root = (
+    Path(os.environ["SKILL_DIR"])
+    if os.getenv("SKILL_DIR")
+    else Path(__file__).resolve().parent.parent.parent
+)
+if not root.is_absolute() or not (root / "scripts/lib/processor.py").is_file():
+    sys.exit(
+        "Set SKILL_DIR to the absolute path of the installed document-processor-api skill."
+    )
+sys.path.insert(0, str(root / "scripts"))
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent / "scripts"))
-from lib.common import create_client, write_workflow_output, handle_error
+from lib.common import Parser, run
+from lib.processor import build
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(description="Template for multi-step custom workflows.")
-    parser.add_argument("--input", required=True, help="Path or URL to the input document.")
-    parser.add_argument("--out", required=True, help="Output file path.")
+def main() -> None:
+    parser = Parser(description="Run one customized Processor Build.")
+    parser.add_argument(
+        "--input", required=True, help="Local path or approved HTTPS URL."
+    )
+    parser.add_argument("--out", required=True, help="New output path.")
     args = parser.parse_args()
 
-    client = create_client()
-
-    # Customize this action list for the requested pipeline.
+    # Replace these examples in the copy. A part action affects its input only;
+    # top-level actions run on the assembled document. Each operation can be billed.
+    parts = [{"file": args.input, "actions": [{"type": "ocr", "language": "english"}]}]
     actions = [
-        BuildActions.ocr("english"),
-        BuildActions.watermark_text("DRAFT", {"opacity": 0.25, "rotation": 45}),
+        {
+            "type": "watermark",
+            "text": "DRAFT",
+            "width": "90%",
+            "height": "50%",
+            "opacity": 0.55,
+            "rotation": 45,
+            "fontSize": 64,
+        }
     ]
-
-    result = await (
-        client.workflow()
-        .add_file_part(args.input, actions=actions)
-        .output_pdf()
-        .execute()
-    )
-    write_workflow_output(result, args.out)
+    build(parts, args.out, actions=actions)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)

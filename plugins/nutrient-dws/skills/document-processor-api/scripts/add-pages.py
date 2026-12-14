@@ -1,38 +1,33 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
 
-import argparse
-import asyncio
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import create_client, write_binary_output, handle_error, fix_negative_args
+from lib.common import Parser, UserError, fix_negative_args, run
+from lib.pages import insert
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(description="Add blank pages to a PDF.")
-    parser.add_argument("--input", required=True, help="Path or URL to the input PDF.")
+def main() -> None:
+    parser = Parser(description="Add blank pages to a PDF.")
+    parser.add_argument(
+        "--input", required=True, help="Path or HTTPS URL to the input PDF."
+    )
     parser.add_argument(
         "--count", required=True, type=int, help="Number of blank pages to add."
     )
     parser.add_argument("--out", required=True, help="Output file path.")
-    parser.add_argument("--index", type=int, help="Insertion index (0-based; default: end).")
+    parser.add_argument(
+        "--index", type=int, help="Insertion index (0-based; default: end)."
+    )
+    parser.add_argument(
+        "--page-count", type=int, help="Known page count for a remote PDF."
+    )
     args = parser.parse_args(fix_negative_args())
 
-    if args.count <= 0:
-        parser.error("--count must be a positive integer.")
-
-    client = create_client()
-    result = await client.add_page(args.input, args.count, args.index)
-    write_binary_output(result, args.out)
+    if args.count < 1:
+        raise UserError("--count must be a positive integer.")
+    insert(args)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)

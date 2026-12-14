@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws>=3.1.0", "pypdf>=4.0"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=4.0"]
 # ///
 """Chunk a document into provenance-carrying JSONL via the Nutrient Data Extraction API.
 
 This is a transformation layer on top of `document-extraction-api`'s `/extraction/parse`
 (spatial output). It does NOT re-implement the API call: it reuses that skill's
-`create_client()` + `client.parse(..., output_format="spatial")`, then normalizes the
+`parse_document(..., output_format="spatial")`, then normalizes the
 typed elements, applies a chunking strategy, and emits one JSONL line per chunk. Each chunk
 carries element type, page index, bounding box, confidence, and reading order — provenance a
 downstream system can use to highlight the exact source region a retrieval result came from.
@@ -23,7 +23,6 @@ Usage:
 """
 
 import argparse
-import asyncio
 import hashlib
 import json
 import os
@@ -40,7 +39,7 @@ HIGH_MODE_ELEMENT_TYPES = ("keyValueRegion", "formula")
 
 
 # --------------------------------------------------------------------------------------------
-# Extraction-skill reuse: locate its scripts/ dir and import create_client (Decision 1).
+# Locate the sibling skill's SDK 5 Parse implementation.
 # --------------------------------------------------------------------------------------------
 def _extraction_scripts_dir() -> Path:
     """Resolve the document-extraction-api skill's scripts/ directory.
@@ -54,8 +53,8 @@ def _extraction_scripts_dir() -> Path:
     return Path(__file__).resolve().parent.parent.parent / "document-extraction-api" / "scripts"
 
 
-def _import_create_client():
-    """Import create_client from the extraction skill, failing fast with a clear message."""
+def _import_extraction():
+    """Load Parse and its output writer from the installed extraction skill."""
     scripts_dir = _extraction_scripts_dir()
     if not (scripts_dir / "lib" / "common.py").exists():
         raise RuntimeError(
@@ -64,9 +63,9 @@ def _import_create_client():
             "or set PARSE_SCRIPT_PATH to the extraction skill's scripts/ directory."
         )
     sys.path.insert(0, str(scripts_dir))
-    from lib.common import create_client  # noqa: E402
+    from lib import common
 
-    return create_client
+    return common
 
 
 # --------------------------------------------------------------------------------------------
@@ -489,7 +488,7 @@ def _check_key_present() -> None:
         sys.exit(1)
 
 
-async def main() -> None:
+def main() -> None:
     args = build_parser().parse_args()
 
     # 1. Key check (R12) — before any SDK import so the error path is clean.
@@ -524,33 +523,15 @@ async def main() -> None:
         print(message, file=sys.stderr)
         sys.exit(2)
 
-    # 3b. Preflight the output target before the billable parse call, so a bad --out path fails
-    # before consuming extraction credits (mirrors viewer-session.py's --jwt-out preflight).
-    if args.out != "-":
-        out_path = Path(args.out)
-        out_parent = out_path.parent
-        try:
-            out_parent.mkdir(parents=True, exist_ok=True)
-        except OSError as e:
-            print(f"Error: cannot create output directory {out_parent}: {e}", file=sys.stderr)
-            sys.exit(1)
-        if not os.access(out_parent, os.W_OK):
-            print(f"Error: output directory is not writable: {out_parent}", file=sys.stderr)
-            sys.exit(1)
-        if out_path.is_symlink():
-            print(f"Error: --out is a symlink; refusing to follow it: {args.out}", file=sys.stderr)
-            sys.exit(1)
-        if out_path.is_dir():
-            print(f"Error: --out is a directory, not a file: {args.out}", file=sys.stderr)
-            sys.exit(1)
-
-    # 4. Parse (reuses the extraction skill's create_client + client.parse).
-    create_client = _import_create_client()
-    client = create_client()
-    response = await client.parse(input_path, mode=args.mode, output_format="spatial")
+    # 4. Preflight every file destination before the single billable Parse call.
+    extraction = _import_extraction()
+    out_path = None if args.out == "-" else Path(args.out)
+    if out_path is not None:
+        extraction.prepare_parse_output(out_path)
+    response = extraction.parse_document(input_path, mode=args.mode, output_format="spatial")
 
     # Credit usage to stderr (R14) — numeric cost only, never the key.
-    usage = response.get("usage", {}).get("data_extraction_credits", {})
+    usage = (response.get("usage") or {}).get("data_extraction_credits") or {}
     cost = usage.get("cost")
     if cost is not None:
         print(f"Usage: {cost} extraction credits ({args.mode} mode)", file=sys.stderr)
@@ -586,25 +567,16 @@ async def main() -> None:
 
     # 5. Serialize JSONL (stdout if --out '-', else a 0600 file).
     lines = "\n".join(json.dumps(c, ensure_ascii=False) for c in chunks)
-    if args.out == "-":
+    if out_path is None:
         sys.stdout.write(lines + ("\n" if lines else ""))
     else:
-        out_path = Path(args.out)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        # Create atomically at 0600, refusing a symlinked target (O_NOFOLLOW) so the extracted
-        # document text never lands at a wider, umask-derived mode and a pre-planted symlink can't
-        # redirect it. fchmod enforces 0600 even when the file pre-existed at a wider mode.
-        data = lines + ("\n" if lines else "")
-        fd = os.open(out_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            os.fchmod(f.fileno(), 0o600)
-            f.write(data)
+        extraction.write_parse_output(out_path, lines + ("\n" if lines else ""))
         print(f"Wrote {len(chunks)} chunk(s) to {args.out}", file=sys.stderr)
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        main()
     except Exception as e:  # noqa: BLE001
         print(str(e), file=sys.stderr)
         sys.exit(1)

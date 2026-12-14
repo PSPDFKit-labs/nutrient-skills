@@ -1,119 +1,76 @@
-# Generation and Conversion
+# Generation and conversion
 
-Use these patterns when the main task is to generate a new document or convert an existing one into another format.
+Choose the source and expected output separately. The examples below are [Build instructions](request-basics.md#build-transport).
+For a dedicated route such as `POST /processor/generate_pdf` or `/processor/convert_to_pdf`,
+use its own [request schema](https://www.nutrient.io/api/reference/public/), not `parts`.
 
-## HTML to PDF generation
+## HTML, URLs and assets
 
-Upload the HTML file and reference it through `parts[].html`.
-
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F index.html=@index.html \
-  -F 'instructions={"parts":[{"html":"index.html"}]}' \
-  -o result.pdf
-```
-
-With layout options:
+When you control the markup, prefer a repeatable HTML template. Upload the HTML and assets
+under the referenced multipart field names. Match asset names to the template's relative
+references. Layout belongs on the **HTML part**, not the PDF output. Margins are in mm.
 
 ```json
-{
-  "parts": [{ "html": "index.html" }],
-  "output": {
-    "type": "pdf",
-    "layout": {
-      "orientation": "landscape",
-      "size": "A4",
-      "margin": { "top": 20, "bottom": 20, "left": 15, "right": 15 }
-    }
-  }
-}
+{"parts":[{
+  "html":"index.html","assets":["style.css","logo.png"],
+  "layout":{"orientation":"landscape","size":"A4",
+            "margin":{"top":20,"bottom":20,"left":15,"right":15}}
+}]}
 ```
 
-## Remote URL generation or conversion
+For an approved hosted web page, use `{"parts":[{"html":{"url":"https://example.com/report.html"}}]}`.
+A remote **document** uses `file.url` instead. Neither is permission to fetch arbitrary URLs.
+Prefer supplied assets for reproducibility. Remote asset policy, redirects, load deadlines
+and font restrictions can change the rendered layout. Inspect images, fonts, headers, margins,
+page breaks and clipped text, not just HTTP success.
 
-When the input already lives at a stable remote URL, send a JSON request and use `file.url`:
+## Office and image inputs
 
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -d '{
-    "parts": [
-      {
-        "file": {
-          "url": "https://www.nutrient.io/api/assets/downloads/samples/docx/document.docx"
-        }
-      }
-    ]
-  }' \
-  -o result.pdf
+For uploaded files, use `file` handles. Assemble a report and a photo directly into one PDF:
+
+```json
+{"parts":[{"file":"report_docx"},{"file":"photo_jpeg"}]}
 ```
 
-Use this pattern when you want server-side fetches and do not need to upload a local file first.
+For approved remote-only inputs use JSON. For example:
 
-## Office to PDF
-
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document.docx=@document.docx \
-  -F 'instructions={"parts":[{"file":"document.docx"}]}' \
-  -o result.pdf
+```json
+{"parts":[{"file":{"url":"https://example.com/report.docx"}}]}
 ```
 
-Supported common inputs: `docx`, `xlsx`, `pptx`, `doc`, `xls`, `ppt`, `odt`, `ods`, `odp`, `rtf`
+Check [supported file types](https://www.nutrient.io/guides/dws-processor/file-types.md).
+Common sources include DOCX, XLSX, PPTX, JPEG and PNG. Password-protected Office files are
+rejected even with a part password. Confirm expected treatment of tracked changes, print areas,
+sheet pagination and image orientation. Don't send additional conversion calls for photos
+already supported in a packet.
 
-## Image to PDF
+## Select the output
 
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F photo.jpg=@photo.jpg \
-  -F 'instructions={"parts":[{"file":"photo.jpg"}]}' \
-  -o result.pdf
+- **PDF to Office:** `{"parts":[{"file":"source"}],"output":{"type":"docx"}}`.
+  Other Office targets include `xlsx` and `pptx`. Inspect tables, page flow, formulas or slide
+  layout as applicable. Converting to XLSX is different from [extracting table data](extraction-and-ocr.md).
+- **HTML or Markdown:** Build has `output.type` values `html` and `markdown`. For HTML select
+  `layout: "page"` or `"reflow"` on the **HTML output**. Confirm the response encoding and
+  handle text, not a PDF. Use `document-extraction-api` for document parsing and ingestion.
+- **PDF/A or optimized PDF:** see [compliance and optimization](compliance-and-optimization.md).
+
+For [PDF to image](https://www.nutrient.io/guides/dws-processor/tools-and-api/pdf-to-image-api.md),
+request `type: "image"` and select `format` (`png`, `jpeg`, `jpg` or `webp`). Supply at least
+one of `dpi`, `width` or `height`. This renders the first page only:
+
+```json
+{"parts":[{"file":"source","pages":{"start":0,"end":0}}],
+ "output":{"type":"image","format":"png","dpi":150}}
 ```
 
-Supported common images: `jpg`, `jpeg`, `png`, `gif`, `webp`, `tiff`, `bmp`
+One rendered page yields an image. Multiple pages can yield a ZIP, **not** a single image.
+Verify actual type, page count, dimensions and order before naming or unpacking the result.
 
-## PDF to Office
+## Helper boundaries
 
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document.pdf=@document.pdf \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"output":{"type":"docx"}}' \
-  -o result.docx
-```
-
-Supported common outputs: `docx`, `xlsx`, `pptx`
-
-## PDF to image
-
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document.pdf=@document.pdf \
-  -F 'instructions={"parts":[{"file":"document.pdf","pages":{"start":0,"end":0}}],"output":{"type":"png","dpi":150}}' \
-  -o page.png
-```
-
-Useful output options:
-
-| Option | Meaning |
-|--------|---------|
-| `type` | `png`, `jpeg`, or `webp` |
-| `dpi` | Resolution target |
-| `width` / `height` | Explicit pixel size |
-
-## Generation and conversion rules
-
-- Use HTML generation when you control the markup and need stable, reproducible output.
-- Use remote URL requests when the source already exists online and you want to avoid local uploads.
-- Use `output.type` for direct conversions. Do not create unnecessary `actions` for simple format changes.
-- For paginated image output, render only the pages you need.
-
-## Official docs
-
-- [PDF generator / converter overview](https://www.nutrient.io/api/pdf-converter-api/)
-- [URL to PDF API](https://www.nutrient.io/api/url-to-pdf-api/)
+Use [the isolated launcher](../SKILL.md#run-a-one-shot-task) with `convert.py --format pdf`
+or another supported target. `--format html` requests page layout; `--format markdown` writes
+Markdown. Both require UTF-8 text with a matching response type. For images the helper requests
+300 dpi. Choose a `.zip` destination for multiple pages and an image filename for one page.
+A mismatched response is refused, not renamed. Use direct Build for precise selection or dimensions.
+Check the page count **before** sending the file; don't auto-retry a writer error.

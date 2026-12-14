@@ -1,98 +1,66 @@
-# Workflow Recipes
+# Multi-step Processor workflows
 
-Use these patterns when the task spans more than one DWS feature and ordering matters.
+First identify the artifacts the user actually wants. For one PDF, prefer ordered `parts`,
+part-local edits and then top-level `actions` in one [Build](request-basics.md#build-transport)
+where supported. Multiple billable operations can share one request. Separate outputs,
+review gates and dedicated operations such as `/sign` need their own handling. Don't reprocess
+inputs merely to change how a stored result is delivered.
 
-## 1. Scan to searchable text
+## Example: mixed review packet
 
-Goal: take an image-only PDF and produce both a searchable PDF and extracted text.
+The caller supplied a photo, a two-page report and one page of notes, in that order. The
+requested result is a single PDF with an optional **DRAFT FOR REVIEW** stamp. Use the same
+[backend controls as a merge](integration.md), adapted for three authorized inputs. Validate
+image format, dimensions, decoded size and orientation, not just the filename. Build converts
+the photo; no separate image conversion or merge action is needed.
 
-Recommended sequence:
+```json
+{
+  "parts":[{"file":"photo"},{"file":"report"},{"file":"notes"}],
+  "actions":[{
+    "type":"watermark","text":"DRAFT FOR REVIEW","width":"90%","height":"55%",
+    "fontSize":54,"fontColor":"#992222","rotation":35,"opacity":0.6
+  }]
+}
+```
 
-1. OCR the source PDF into a searchable PDF.
-2. Extract text from the searchable result.
+Upload matching fields. Add the action on the server only when requested. Otherwise omit
+`actions` entirely. Don't pass through caller-supplied Build JSON. Expect photo → report 1 →
+report 2 → notes, **four** readable pages. Render the delivered file. Check that the mark is
+legible at page-fit against both light and dark areas without obscuring content. The settings
+above are starting values, not a guarantee. A provider watermark doesn't satisfy the request.
+Test stamp-off separately with mocks.
 
-Reasoning: OCR improves extraction quality and gives you a reusable intermediate artifact.
+## Sequencing by outcome
 
-## 2. Scan to redacted delivery PDF
+| Goal | Sequence and boundary | Before release |
+| --- | --- | --- |
+| Searchable scan plus extracted text | OCR the needed pages; keep that searchable PDF. Extract JSON from that exact version in a second operation. If only data is needed, check [direct extraction](extraction-and-ocr.md) first. | Search representative text and check values, page order and OCR quality. |
+| Redacted delivery PDF | Orient and OCR scans if needed. Create redactions, review, then apply on the reviewed copy. Add an approved watermark or optimization before any separate signing step. | Check removal, not merely annotation presence. Never release a preview as redacted. |
+| HTML report to archive | Supply HTML and assets, select PDF/A output in the same Build where supported. | Check fonts and pagination; validate the recipient's exact profile. |
+| Existing PDF to accessible output | Start from the cleanest source. Preserve existing tags. For new tagging or validation use `remediate-pdf`; see [PDF/UA guidance](compliance-and-optimization.md#pdfua-accessibility). | Validate the delivered version and perform human review. |
+| Filled, signed form | Import field values into the correct version. Check them. Flatten only if approved. Sign in a separate `/sign` request. | Verify field appearances, intended editability and signature integrity. |
+| Web delivery | Finish edits, optionally compress, linearize the unsigned output and serve through a byte-range-capable path. | Compare size and quality, check linearization and actual range responses. |
+| Packet for signature | Select ranges and rotate affected parts, assemble, then apply shared marks and final optimization. Review the packet before signing. | Confirm no missing or duplicated pages and no post-signing mutations. |
 
-Goal: redact a scanned document and deliver a shareable PDF.
+## Temporary Python workflow for one-off work
 
-Recommended sequence:
+For an application implement an ordinary backend module instead. For an approved throwaway
+file job, use direct Build when simpler. If using the bundled builder template:
 
-1. OCR
-2. Preset or regex redaction
-3. Optional watermark
-4. Optional optimization or linearization
-5. Signature last, if required
+1. Set `SKILL_DIR` to the absolute, trusted installed skill directory and `WORK` to a new
+   private temporary directory outside it. Copy `assets/templates/custom-workflow-template.py`
+   to `$WORK/job.py`. Never add a generated pipeline under `scripts/`.
+2. Replace the sample OCR and watermark actions with exactly the requested operations. Choose
+   part-local versus assembled scope deliberately. Set `output` on `build()` for a non-PDF result.
+3. Pass the trusted `SKILL_DIR` from the invoking process, never from uploaded data. No import
+   edits are required. Check the [helper runtime](../SKILL.md#run-a-one-shot-task) without processing:
 
-Reasoning: OCR enables reliable matching, and signatures should only happen after all content mutations are complete.
+```bash
+SKILL_DIR="$SKILL_DIR" uv run "$WORK/job.py" --help
+```
 
-## 3. HTML report to archival PDF
-
-Goal: generate a PDF from structured content and archive it.
-
-Recommended sequence:
-
-1. Generate PDF from HTML
-2. Convert the result to PDF/A
-3. Validate the archival output in your downstream compliance workflow if required
-
-Reasoning: HTML generation gives you better structure control than post-hoc browser printing, and PDF/A should be treated as a final archival artifact.
-
-## 4. Existing PDF to accessible PDF/UA
-
-Goal: produce a PDF/UA output from a born-digital PDF in a Processor workflow.
-
-Recommended sequence:
-
-1. Start from the cleanest available PDF
-2. Run PDF/UA auto-tagging
-3. Validate the result with `remediate-pdf`'s `validate.py` or the checker the user requires
-
-Reasoning: flattened, rasterized, or noisy inputs reduce tagging quality.
-
-## 5. Form packet to signed output
-
-Goal: fill a form, remove interactivity if needed, and sign it.
-
-Recommended sequence:
-
-1. Fill form fields
-2. Optional flattening
-3. Signature last
-
-Reasoning: signing too early forces a second mutation pass and can invalidate the signed artifact.
-
-## 6. Web delivery PDF
-
-Goal: publish a PDF that streams quickly in viewers.
-
-Recommended sequence:
-
-1. Final content edits
-2. Optional compression
-3. Linearization
-4. Publish to a server that supports byte-range requests
-
-Reasoning: linearization is a delivery concern, not an authoring concern.
-
-## 7. Packet assembly before signing
-
-Goal: merge multiple PDFs, fix page orientation, and produce a final packet for signing or distribution.
-
-Recommended sequence:
-
-1. Merge or reorder the required parts
-2. Extract or omit page ranges as needed
-3. Optional page rotation
-4. Optional flattening
-5. Watermark, sign, optimize, or linearize last
-
-Reasoning: assembly and page normalization are still content mutations. Final-artifact operations should happen only after the packet shape is stable.
-
-## Recipe heuristics
-
-- Keep OCR early.
-- Keep compliance targets intentional.
-- Keep signatures last.
-- Treat optimization as a delivery-stage step unless the workflow explicitly needs it earlier.
+4. Mock the request and verify action order before live use. Only with data and spend approval,
+   replace `--help` with the customized arguments, e.g. `--input "$PDF" --out "$NEW_PDF"`.
+   Keep the output outside the disposable directory. Inspect the result, report its path and
+   remove only task-owned temporary files unless the user wants the script retained.

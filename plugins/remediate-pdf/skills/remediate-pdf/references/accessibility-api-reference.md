@@ -1,77 +1,92 @@
-# Nutrient Accessibility API Reference
+# Nutrient Accessibility API reference
 
-Facts for `autotag.py` and `validate.py`. Auto-tagging behavior was confirmed by live probe on
-2026-06-22; validation was confirmed by live calls on 2026-11-19 and 2026-11-25 and against the DWS
-Accessibility validation guide.
+Use the [public API reference](https://www.nutrient.io/api/reference/accessibility/public/) for the
+wire contract and [Integration](integration.md) for a worked server example. The bundled
+commands implement a subset of the API, not a required application dependency.
 
 ## Authentication and keys
 
-- `Authorization: Bearer <key>`. Keys use the **`pdf_live_` prefix**.
-- On current plans (unified USD billing, from 2026-11-16), **one Nutrient account and key cover
-  the Accessibility API and the Processor API**. The scripts read `NUTRIENT_ACCESSIBILITY_API_KEY`,
-  falling back to `NUTRIENT_API_KEY`, and strip surrounding whitespace.
-- Older accounts created before unified billing had separate per-product keys; on those, a
-  Processor key returns `401` on `/accessibility/*` and an Accessibility key may not work on
-  `/build`. If a call returns `401`, check which key the account issued for that API.
+Use HTTPS to `api.nutrient.io` and `Authorization: Bearer <live API key>` on the server.
+[Select a key](https://www.nutrient.io/guides/dws-accessibility/getting-started.md) privately
+and verify Accessibility access. Treat keys as opaque: a prefix doesn't establish permission.
+A unified DWS key may cover several enabled products, but scopes and legacy accounts can
+restrict access. Processor `/tokens` JWTs are not Accessibility credentials.
 
-## Auto-tagging endpoint
+The scripts trim surrounding whitespace and use the first nonblank value of
+`NUTRIENT_ACCESSIBILITY_API_KEY`, then `NUTRIENT_API_KEY`. These names are local conventions,
+not HTTP fields. Don't expose keys or PDF passwords to clients, command lines or logs.
 
-- **`POST https://api.nutrient.io/accessibility/autotag`**
-- **Input:** local file as `multipart/form-data`, field `file`.
-- **Output:** the tagged PDF binary, `Content-Type: application/pdf`. The original file is not
-  modified.
-- **Max file size:** 150 MiB per request (enforced client-side before upload).
+## Requests
 
-The response surfaces usage in the **`x-pspdfkit-build-stats`** header (JSON), for example:
+Both operations are synchronous. There is no documented polling, retrieval by job ID or
+idempotency guarantee. Prefer existing authorized PDF bytes. For multipart requests, let
+the HTTP client generate the boundary. Do not send both a URL and a file.
 
-```json
-{"output":{"type":"pdfua","format":"pdf","page_count":1,"size_bytes":17728},
- "conversion_engine":"gdpicture",
- "required_license_features":{"pdf_to_pdfua_api":{"units":1}}}
-```
+### Auto-tag: `POST https://api.nutrient.io/accessibility/autotag`
 
-`autotag.py` reads `output.page_count` and `required_license_features.pdf_to_pdfua_api.units`
-for its usage note.
+| Content type | Body |
+| --- | --- |
+| `multipart/form-data` | `file` (`application/pdf`); optional `data` (`application/json`) such as `{"conformance":"pdfua-1"}` |
+| `application/pdf` | Raw PDF bytes |
+| `application/json` | Remote source, for example `{"file":{"url":"https://example.com/input.pdf"}}` |
 
-**Image-only scans:** auto-tagging doesn't add a text layer; it structures the text it finds. A
-scan without OCR has no readable text to tag, and validation won't catch that, so run OCR first
-(`document-processor-api`'s `ocr.py`). `autotag.py` exits 4 only when it finds no extractable
-text in the PDF. When a PDF mixes digital text and scanned pages, check the scanned pages
-separately before tagging.
+`pdfua-1` is the default and only supported target. Expect **HTTP 200, `application/pdf`,
+binary PDF bytes**. Check media type and a plausible `%PDF-` header, then confirm the copy
+opens and preserves the content. The header alone isn't proof of PDF integrity. Don't parse
+the response as JSON or assume a tagged copy passed validation.
 
-## Validation endpoint
+`autotag.py` uploads multipart `file`. Its response guard accepts a 2xx with PDF magic **or**
+PDF content type, so inspect questionable output before using it. Default local output:
+`<input-stem>-tagged.pdf`. The helper checks for extractable text somewhere in the file, not
+on every relevant page. Auto-tagging doesn't OCR scans, and validation may not detect missing
+text. For remediation, prepare those pages first. For check-only, leave the input unchanged.
 
-- **`POST https://api.nutrient.io/accessibility/validate_pdfua`**
-- **Input:** exactly one source, either a local file as multipart field `file` or a remote PDF as
-  multipart field `url`. `validate.py` always uploads the file (it fetches `--url` client-side).
-- **Password-protected PDFs:** send the password in the `pspdfkit-pdf-password` header, plain or
-  as `base64:<encoded-password>`. `validate.py` always sends the base64 form, so spaces and
-  non-ASCII characters can't break the header.
-- **Profile:** PDF/UA-1 is the only supported profile.
-- **Result:** a completed validation returns **HTTP 200 whether or not the PDF conforms**. Read
-  `isValid` in the body. The CLI requires a matching report with a failed-check list before it
-  issues a document verdict.
+### Validate: `POST https://api.nutrient.io/accessibility/validate_pdfua`
 
-Report fields:
+Send `multipart/form-data` with **one** `file` (`application/pdf`) or `url` (`text/plain`).
+After tagging, send the **returned bytes** as `file`, not the original URL. Expect **HTTP 200,
+`application/json`** on a completed check, whether or not the document passed.
 
-- `isValid` — `true` if the PDF conforms to PDF/UA-1.
-- `conformance` — `pdfua-1` if it conforms, otherwise `none`.
-- `validationReport.profile` — the profile used (`{"conformance": "pdfua", "part": 1}`).
-- `validationReport.result` — `isCompliant` and a `statement` summarizing the result.
-- `validationReport.failureCount` — total failures across all failed checks.
-- `validationReport.failedChecks` — one entry per failed requirement, with its `id`,
-  `occurrenceCount`, and `occurrences`. Each occurrence has a `context` (`Document`, `Page`), the
-  affected PDF object in `objectReference`, and a `statement` describing the failure. Empty when
-  the PDF conforms. Check IDs are descriptive names such as `MissingDocumentTitle`,
-  `InvalidLangEntry`, and `UnembeddedFont`, not PDF/UA clause numbers. Document-level failures
-  carry a placeholder `objectReference` (`"None"` or `"0 obj"`).
+Validation accepts `pspdfkit-pdf-password` as plain text or `base64:<encoded-password>`.
+`validate.py --with-password` reads `NUTRIENT_PDF_PASSWORD` and sends the latter form using
+UTF-8. Both forms are secrets. The auto-tag endpoint doesn't document this header; don't
+assume protected files can be tagged the same way.
 
-A failing report for an untagged one-page PDF (live, 2026-11-25) is in
-`tests/fixtures/validation-failing.json`: 8 failures across 7 checks, including a missing
-structure tree, language, title, XMP metadata, MarkInfo, ViewerPreferences, and unembedded
-fonts.
+**URL distinction:** both scripts download `--url` themselves and upload multipart `file`.
+They require public HTTPS/443, recheck the connected address, refuse redirects and limit the
+download to 150 MiB and 300 seconds. Direct API URL fields instead disclose the URL to the
+service for retrieval. Use only approved sources, not arbitrary caller URLs. A mutable URL
+or filename alone does not identify a checked version.
 
-A passing report, as returned by the live API:
+## Interpret a complete report
+
+`isValid` and `conformance` are **top-level**. The other fields below live under
+`validationReport`. For a publication decision, require the following consistency checks in
+addition to a successful request. They are defensive application policy, not a claim that the
+scripts enforce the whole schema.
+
+1. Bind the report to the exact immutable version or digest submitted. Require a boolean
+   `isValid`, `profile.conformance: "pdfua"`, `profile.part: 1`, a boolean `result.isCompliant`,
+   a string `result.statement`, a nonnegative integer `failureCount` and an array `failedChecks`.
+2. Each failed check needs a descriptive string `id`, positive integer `occurrenceCount` and
+   matching `occurrences` array. Each occurrence has string `context`, `objectReference` and
+   `statement`. Sum the counts across complete checks and reconcile with `failureCount`.
+   Never do this on a truncated UI summary. Keep the unmodified report under access controls.
+3. Classify by agreement, not by truthiness, HTTP status or the wording of a statement:
+
+| Outcome | `isValid` and `result.isCompliant` | `conformance` | `failureCount` | `failedChecks` |
+| --- | --- | --- | --- | --- |
+| Passed PDF/UA-1 machine validation | both `true` | `"pdfua-1"` | 0 | empty |
+| Failed PDF/UA-1 machine validation | both `false` | `"none"` | positive | nonempty |
+| No trustworthy verdict | Any missing, contradictory, malformed or wrong-version evidence | — | — | — |
+
+`validate.py` checks a boolean `isValid` against the emptiness of a list of check objects.
+It doesn't reconcile every field above. Inspect the saved report (default local path:
+`<input-stem>-validation.json`) even on exit 0. Exit 3 means the helper saved a failing report;
+it's not a network failure. Exit 1 indicates an error. If the evidence disagrees, withhold the
+verdict and [diagnose the discrepancy](troubleshooting.md). A pass still requires [human review](pdf-ua-wcag-compliance-notes.md).
+
+**Passing example:**
 
 ```json
 {"conformance":"pdfua-1","isValid":true,
@@ -80,53 +95,37 @@ A passing report, as returned by the live API:
   "result":{"isCompliant":true,"statement":"PDF file is compliant with validation profile requirements."}}}
 ```
 
-The API report checks what a machine can test. It confirms that an image has alternative text,
-not that the text describes the image, so placeholder alt text such as "image" passes.
-Accessibility Studio's validation warns about placeholder alt text.
+**Failing example** (illustrative, one check):
 
-### History
+```json
+{"conformance":"none","isValid":false,
+ "validationReport":{"failureCount":1,
+  "profile":{"conformance":"pdfua","part":1},
+  "result":{"isCompliant":false,"statement":"PDF file is not compliant with validation profile requirements."},
+  "failedChecks":[{"id":"MissingDocumentTitle","occurrenceCount":1,
+   "occurrences":[{"context":"Document","objectReference":"None","statement":"Document title is missing."}]}]}}
+```
 
-A June 2026 probe found no validation route (`/accessibility/validate` and `/accessibility/check`
-returned the gateway's catch-all `403`), so version 1.0 of this skill shipped auto-tag-only.
+In the [recorded failing report](../tests/fixtures/validation-failing.json), two unembedded fonts
+contribute to **8 failures across 7 checks**. Use `context` for document-level placeholders
+such as `"None"` or `"0 obj"`. An object reference isn't a page number. The CLI shows up to
+three occurrence locations per check. In an app, bound the displayed summary and render any
+upstream strings as plain text, never HTML.
 
-## Preparation through the Processor API
+## Limits, billing and diagnostics
 
-Conversion and OCR run on `/build` through the `document-processor-api` skill (`convert.py`,
-`ocr.py`), with the same key. On the free plan, Processor output is watermarked until the account
-adds a wallet, and auto-tagging tags the watermark as page content.
-
-## Errors
-
-| Status | Meaning |
-| --- | --- |
-| 400 | No source, more than one source, or invalid parameters |
-| 401 | The API key is missing or invalid |
-| 402 | The account has no usage left (monthly usage and wallet) |
-| 403 | Validation: the PDF password is missing or incorrect, or the key isn't enabled for the Accessibility API. Unknown routes also return `403` |
-| 408 | The request timed out |
-| 413 | The file exceeds the maximum upload size |
-| 502 | The PDF couldn't be downloaded from the supplied URL |
-
-Error bodies follow `{"error":{"details":"...","requestId":"...","status":403,"supportUrl":"..."}}`;
-for validation `400`, `403`, and `502`, the body has a machine-readable `reason` (for example
-`missing_source_file`, `password_required`) and a `description`. The scripts redact the API key
-and PDF password from any error before printing.
-
-## Pricing
-
-Unified USD pricing from 2026-11-16: auto-tagging is billed per page and validation per
-validation, from the account's monthly usage and then the prepay wallet. The free plan includes
-$5 of usage a month. Editing tags in Accessibility Studio is free. Current rates:
-<https://www.nutrient.io/api/pricing/>.
-
-## Same engine as the Processor
-
-The autotag build stats report `output.type: "pdfua"`, `conversion_engine: "gdpicture"`, and
-`required_license_features.pdf_to_pdfua_api` — the same engine and license feature as the
-Processor's `/build` PDF/UA output target. The difference between this skill and
-`document-processor-api` is the API surface (auto-tagging plus validation), not tagging quality.
-
-## Not documented
-
-- Nutrient doesn't document a WCAG version or level that auto-tagged output aligns to. PDF/UA-1 is
-  the validated target.
+- Both helpers cap input at 150 MiB. The [getting-started guide](https://www.nutrient.io/guides/dws-accessibility/getting-started.md)
+  lists 150 MiB; the [product page](https://www.nutrient.io/api/accessibility-api/) says 150 MB.
+  Confirm borderline cases. An oversized upload (413) differs from an oversized tagged output
+  (422). See [status-specific recovery](troubleshooting.md#http-errors).
+- Estimate **tagged pages × page rate + validations × validation rate** from [current pricing](https://www.nutrient.io/guides/dws-accessibility/pricing.md).
+  On USD plans monthly usage precedes the prepaid wallet. Include comparisons and repeat checks.
+  Optional validation headers include `x-nutrient-request-cost-usd` and `x-nutrient-balance-usd`
+  (or `x-pspdfkit-request-cost` and `x-pspdfkit-remaining-credits` on credit billing).
+  Don't require these headers or treat a balance as authorization.
+- `autotag.py` may read `output.page_count` and `required_license_features.pdf_to_pdfua_api.units`
+  from `x-pspdfkit-build-stats`, falling back to a local estimate where possible. These aren't
+  guaranteed cost or balance headers. The `pdf_to_pdfua` engine is also used by Processor's
+  `/build` PDF/UA output. Don't pay to tag a prepared PDF again just to validate it.
+- Processor OCR and conversion need their own authorization. On free plans, watermarked output
+  may cause the watermark to be tagged as page content. Inspect the prepared file first.

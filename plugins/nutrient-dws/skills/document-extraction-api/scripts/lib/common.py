@@ -1,5 +1,7 @@
 import os
 import sys
+import tempfile
+from pathlib import Path
 from typing import NoReturn
 
 
@@ -25,29 +27,71 @@ def resolve_extract_key() -> str:
     )
 
 
-def create_client():
-    """Create and return a NutrientClient configured for DWS Extract.
+def create_client(httpx_client=None):
+    """Use the Extraction key as the SDK 5 bearer. Never replay a billable Parse."""
+    key = resolve_extract_key()
+    from nutrient_dws import NutrientClient
 
-    DWS Extract is a separate product from DWS Processor and has its own
-    API key. Reads NUTRIENT_EXTRACT_API_KEY (required); falls back to
-    NUTRIENT_API_KEY if the former is unset, so a single global key works
-    once DWS rolls those out.
+    return NutrientClient(api_key=key, httpx_client=httpx_client, max_retries=0)
 
-    Uses `is None` rather than truthiness so an explicitly empty
-    NUTRIENT_EXTRACT_API_KEY (`export NUTRIENT_EXTRACT_API_KEY=`) is treated
-    as a misconfiguration to surface, not as "fall back to the other key".
-    """
-    # Intentionally fail before importing the SDK when the extract key is empty.
-    primary = resolve_extract_key()
+
+def parse_document(path: Path, *, mode: str, output_format: str) -> dict:
+    """Submit one local document and preserve the original API field names for RAG."""
+    import httpx
+    from nutrient_dws import ParseExtractionRequestInstructions
+    from nutrient_dws.core import ApiError, ParsingError
+
+    if mode == "text" and output_format != "markdown":
+        raise ValueError("Text mode requires --output-format markdown.")
+    if not path.is_file() or not path.stat().st_size:
+        raise ValueError("Parse requires a nonempty local file.")
+    instructions = ParseExtractionRequestInstructions(mode=mode, output={"format": output_format})
+    with httpx.Client(timeout=660, follow_redirects=False) as http, path.open("rb") as source:
+        client = create_client(http)
+        try:
+            result = client.extraction.with_raw_response.parse(
+                file=source, instructions=instructions
+            )
+            # Keep the complete wire envelope (including optional fields and explicit nulls).
+            data = result.response.json()
+        except ApiError as exc:
+            raise RuntimeError(
+                f"Parse failed (HTTP {exc.status_code}). Check usage before retrying."
+            ) from None
+        except httpx.HTTPError:
+            raise RuntimeError(
+                "Parse transport failed. Processing may have occurred; do not retry automatically."
+            ) from None
+        except (ParsingError, ValueError):
+            # SDK validation errors can contain the document or upstream response.
+            raise RuntimeError("Invalid Parse response. Check usage before retrying.") from None
+
+    media = result.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if result.status_code != 200 or media != "application/json" or data.get("status") != 200:
+        raise RuntimeError("Expected a completed JSON Parse response. Check usage before retrying.")
+    output = data.get("output") or {}
+    field, expected = ("elements", list) if output_format == "spatial" else ("markdown", str)
+    if not isinstance(output.get(field), expected):
+        raise TypeError(f"Parse response lacks output.{field}. Check usage before retrying.")
+    return data
+
+
+def prepare_parse_output(path: Path) -> None:
+    """Reject unsafe destinations before submitting a billable request."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink() or path.exists() or not os.access(path.parent, os.W_OK):
+        raise ValueError("Choose a new, writable --out path distinct from the input.")
+
+
+def write_parse_output(path: Path, text: str) -> None:
+    """Publish sensitive Parse or JSONL results from a private temporary file."""
+    fd, staged = tempfile.mkstemp(dir=path.parent)
     try:
-        from nutrient_dws import NutrientClient
-    except ImportError as e:
-        raise RuntimeError(
-            "Unable to import nutrient_dws. Install with: uv add 'nutrient-dws>=3.1.0'\n"
-            f"Original error: {e}"
-        ) from e
-    extract_api_key = os.environ.get("NUTRIENT_EXTRACT_API_KEY")
-    return NutrientClient(api_key=primary, extract_api_key=extract_api_key)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.link(staged, path)  # Do not replace a destination created during processing.
+    finally:
+        os.unlink(staged)
 
 
 def redact(text: str, key) -> str:
@@ -60,7 +104,7 @@ def redact(text: str, key) -> str:
 def assert_local_file(value: str, arg: str) -> str:
     """Raise if value looks like a URL; otherwise return the path."""
     v = str(value).strip()
-    if v.startswith("http://") or v.startswith("https://"):
+    if v.startswith(("http://", "https://")):
         raise ValueError(f"--{arg} must be a local file path for this operation.")
     return v
 

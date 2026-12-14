@@ -1,128 +1,64 @@
-# Compliance and Optimization
+# Compliance and optimization
 
-Use these patterns when the required output is archival, accessible, or tuned for delivery performance.
+Choose the required profile and final delivery format before processing. Preserve an editable
+source. Use [Build instructions](request-basics.md#build-transport) for the examples below.
+Conversion is not proof of conformance.
 
-## PDF/A archival conversion
+## PDF/A archival output
 
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document=@document.pdf \
-  -F 'instructions={
-    "parts": [
-      {
-        "file": "document"
-      }
-    ],
-    "output": {
-      "type": "pdfa",
-      "conformance": "pdfa-2a",
-      "vectorization": true,
-      "rasterization": true
-    }
-  }' \
-  -o result.pdf
-```
-
-Supported PDF/A targets include:
-
-- `pdfa-1a`, `pdfa-1b`
-- `pdfa-2a`, `pdfa-2u`, `pdfa-2b`
-- `pdfa-3a`, `pdfa-3u`, `pdfa-3b`
-- `pdfa-4`, `pdfa-4e`, `pdfa-4f`
-
-### PDF/A caveat
-
-To achieve conformance, conversion may vectorize or rasterize content. That can remove live text and font information, so later OCR may be needed.
-
-## PDF/UA auto-tagging
-
-Dedicated endpoint:
-
-```bash
-curl -X POST https://api.nutrient.io/processor/pdfua \
-  -H "Content-Type: application/pdf" \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  --data-binary @document.pdf \
-  -o result.pdf
-```
-
-Equivalent `/build` workflow:
-
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document=@document.pdf \
-  -F 'instructions={
-    "parts": [
-      {
-        "file": "document"
-      }
-    ],
-    "output": {
-      "type": "pdfua"
-    }
-  }' \
-  -o result.pdf
-```
-
-### PDF/UA rules
-
-- PDF/UA is an accessibility target, not just a format conversion.
-- Clean born-digital PDFs generally tag better than rasterized or flattened inputs.
-- Structured HTML sources also tend to produce better accessibility outcomes than image-only content.
-- Validate final outputs with your required checker when accessibility compliance is contractual.
-
-## PDF optimization and linearization
-
-Linearize a PDF for fast web viewing:
-
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document=@document.pdf \
-  -F 'instructions={
-    "parts": [
-      {
-        "file": "document"
-      }
-    ],
-    "output": {
-      "type": "pdf",
-      "optimize": {
-        "linearize": true
-      }
-    }
-  }' \
-  -o result.pdf
-```
-
-Optimization with compression controls:
+For an explicit archive profile, specify it rather than relying on a conversion default:
 
 ```json
-{
-  "parts": [{ "file": "document" }],
-  "output": {
-    "type": "pdf",
-    "optimize": {
-      "disableImages": false,
-      "mrcCompression": true,
-      "imageOptimizationQuality": 2,
-      "linearize": true
-    }
-  }
-}
+{"parts":[{"file":"document"}],
+ "output":{"type":"pdfa","conformance":"pdfa-2a","vectorization":true,"rasterization":true}}
 ```
 
-### Optimization rules
+The [PDF/A guide](https://www.nutrient.io/guides/dws-processor/tools-and-api/pdf-to-pdfa-api.md)
+and `PDFAOutput` in the [reference](https://www.nutrient.io/api/reference/public/) describe
+`pdfa-1a`, `pdfa-1b`, `pdfa-2a`, `pdfa-2b`, `pdfa-2u`, `pdfa-3a`, `pdfa-3b`, `pdfa-3u`,
+`pdfa-4`, `pdfa-4e` and `pdfa-4f`. Choose the profile the recipient requires. The helper's
+`--format pdfa` doesn't select a specific level.
 
-- Linearize only for delivery PDFs meant for network viewing.
-- Optimize before signatures when possible. Treat signed PDFs as immutable delivery artifacts.
-- Compression changes should be validated visually when image quality matters.
+Check the rendered pages, retained text, fonts and attachments. Vectorization or rasterization
+can change text accessibility. If additional processing is needed, regenerate from the best
+source and validate again. Don't promise both PDF/A and password encryption on the same file;
+discuss separate archive and protected distribution copies. Validate the final delivered bytes
+against the requested profile with an appropriate checker such as veraPDF. Record the profile,
+version tested and result. If no validator ran, say “converted, not validated.”
 
-## Official docs
+## PDF/UA accessibility
 
-- [PDF to PDF/A API](https://www.nutrient.io/api/pdf-to-pdfa-api/)
-- [PDF/UA auto-tagging API](https://www.nutrient.io/api/pdfua-auto-tagging-api/)
-- [Optimization API](https://www.nutrient.io/api/document-optimization-api/)
-- [PDF linearization API](https://www.nutrient.io/api/pdf-linearization-api/)
+For new tagging, repair or PDF/UA-1 checks use **`remediate-pdf`**. Preserve existing tags and
+authored alternative text; validate an already-tagged document before considering replacement.
+For scans, check OCR coverage. A machine pass doesn't replace human review of meaning and order.
+
+For an existing combined Processor workflow, the [PDF/UA guide](https://www.nutrient.io/guides/dws-processor/tools-and-api/pdfua-api.md)
+marks `/processor/pdfua` as deprecated for new integrations. That guide still shows `pdfua` as
+a Build output, but the public `BuildOutput` union reviewed here doesn't list it. CLI acceptance
+of `--format pdfua` doesn't settle this discrepancy. Confirm support for the specific deployment
+before relying on it. Don't silently add tagging calls. With approval, validate the exact
+result using Accessibility or the recipient's required checker.
+
+## Compression and web delivery
+
+Use `output.optimize` on the unsigned delivery copy. For linearization alone:
+
+```json
+{"parts":[{"file":"document"}],"output":{"type":"pdf","optimize":{"linearize":true}}}
+```
+
+For an image-heavy file, evaluate compression separately:
+
+```json
+{"parts":[{"file":"document"}],"output":{"type":"pdf","optimize":{"mrcCompression":true,"imageOptimizationQuality":2}}}
+```
+
+`optimize.py --options-json '{"linearize":true}'` takes the **inner options** only; use the
+[helper runtime](../SKILL.md#run-a-one-shot-task). Check output size, image detail, scanned
+text and small print. Don't discard images or change colors just to meet a size target.
+Verify linearization independently and test that the delivery server honors byte ranges;
+a smaller file alone proves neither. See [PDF optimization](https://www.nutrient.io/guides/dws-processor/tools-and-api/pdf-optimization-api.md).
+
+Complete edits and optimization before signing. Don't mutate a signed artifact to improve
+web delivery. If signing is required, verify the signature and any required conformance or
+linearization on the **signed** result.
