@@ -41,9 +41,9 @@ as `file` and the following JSON as `data` (one document, matching field name):
 {"documents":[{"file":"file"}],"criteria":"Personal names in the interview notes","redaction_state":"stage"}
 ```
 
-`redact-ai.py` uses a local PDF with the [legacy helper runtime](../SKILL.md#run-a-one-shot-task).
+`redact-ai.py` uses a local PDF with the [helper runtime](../SKILL.md#run-a-one-shot-task).
 It defaults to `--mode stage`; `apply` is permanent removal in the output, not preview. Avoid
-sensitive values in CLI arguments. Use explicit nonnegative page bounds: the `RedactData`
+sensitive values in CLI arguments. The helper requires nonnegative bounds when selecting pages: the `RedactData`
 schema treats `end: -1` as the **penultimate** page, unlike Build. Test keys return placeholder
 output, not evidence that AI detected or removed anything. Never rely solely on detection.
 
@@ -91,8 +91,9 @@ noninteractive copy. See [form filling](https://www.nutrient.io/guides/dws-proce
 - **Open an encrypted PDF:** provide the input `password` on its Build file part. Protected
   Office inputs aren't supported. Don't conflate this with output encryption.
 - **Protect output:** set `user_password`, `owner_password` and appropriate `user_permissions`
-  on PDF `output` from a private runtime source. `password-protect.py` takes secrets in argv;
-  use a private backend request for real passwords. Never log the full instructions. Test the
+  on PDF `output` from a private runtime source. For `password-protect.py`, inject
+  `NUTRIENT_PDF_USER_PASSWORD` and `NUTRIENT_PDF_OWNER_PASSWORD` into that process privately.
+  The legacy flags take precedence but expose values in argv. Never log the instructions. Test the
   intended access and restrictions on the new copy. Permissions alone aren't a confidentiality guarantee.
 - **Digitally sign:** finish all content mutations first. Confirm authorization, certificate
   requirements and appearance. [POST /sign](https://www.nutrient.io/guides/dws-processor/tools-and-api/pdf-digital-signature-api.md)

@@ -14,6 +14,8 @@ Initial release of the AI Gateway skill in the `nutrient-dws` plugin (2.1.0).
 
 ## Unreleased
 
+- `nutrient-dws` 2.2.0: migrated Processor helpers and the temporary workflow template to the Python SDK 5.x API. Commands validate responses and refuse existing output paths; split saves each range before submitting the next. Added offline regression tests and application integration guidance.
+
 - Codex marketplace: added `make-pdf` and `remediate-pdf`, which were installable from Claude Code only.
 - AGENTS.md: added a rule to bump a plugin's version with every change to its shipped files, and listed where the version is recorded.
 - `nutrient-sdk-dev` 1.1.1: version bump so existing installs pick up the iOS and Android trial corrections below. No content change.

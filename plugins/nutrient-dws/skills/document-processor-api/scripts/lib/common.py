@@ -1,154 +1,81 @@
+"""CLI conventions shared by the standalone Processor scripts."""
+
+import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, NoReturn
-
-_NEGATIVE_VALUE_RE = re.compile(r"^-\d")
 
 
-def create_client():
-    """Create and return a NutrientClient using the NUTRIENT_API_KEY env var."""
-    api_key = os.environ.get("NUTRIENT_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "NUTRIENT_API_KEY is not set. Export it before running these scripts."
-        )
+class UserError(Exception):
+    """Only use for messages safe to display without exposing inputs or credentials."""
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse can include secret values in an invalid argument or unknown option.
+        self.print_usage(sys.stderr)
+        if message.startswith("the following arguments are required:"):
+            self.exit(2, f"{message}\n")
+        self.exit(2, "Invalid arguments. See --help for the expected options.\n")
+
+
+def run(main):
     try:
-        from nutrient_dws import NutrientClient
-    except ImportError as e:
-        raise RuntimeError(
-            "Unable to import nutrient_dws. Install with: uv add nutrient-dws\n"
-            f"Original error: {e}"
-        ) from e
-    return NutrientClient(api_key=api_key)
-
-
-def write_binary_output(result: dict, path: str) -> None:
-    """Write a BufferOutput result to disk."""
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(result["buffer"])
-    mime = result.get("mimeType", "application/octet-stream")
-    print(f"Wrote {path} ({mime})")
-
-
-def write_json_output(result: dict, path: str) -> None:
-    """Write a JsonContentOutput result to disk (only the data portion)."""
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(result["data"], f, indent=2)
-    print(f"Wrote {path}")
-
-
-def write_workflow_output(result: dict, path: str) -> None:
-    """Write a WorkflowResult to disk, raising on failure."""
-    if not result.get("success") or not result.get("output"):
-        errors = result.get("errors") or []
-        msgs = "; ".join(
-            str(e.get("error", e)) for e in errors
+        main()
+    except UserError as exc:
+        sys.exit(f"Error: {exc}")
+    except Exception:  # noqa: BLE001 - sanitize untrusted exceptions at the CLI boundary
+        # SDK validation errors, provider bodies and paths can all contain secrets.
+        sys.exit(
+            "Error: Processor failed. Check inputs and saved outputs before retrying."
         )
-        raise RuntimeError(f"Workflow failed: {msgs or 'unknown error'}")
-    write_binary_output(result["output"], path)
 
 
 def parse_page_range(value: str) -> dict:
-    """Parse 'start:end' into {'start': int, 'end': int}."""
-    parts = str(value).split(":")
-    if len(parts) != 2:
-        raise ValueError(
-            f"Invalid page range '{value}'. Use start:end (e.g. 0:4 or -3:-1)."
-        )
-    result = {}
-    if parts[0] != "":
-        try:
-            result["start"] = int(parts[0])
-        except ValueError:
-            raise ValueError(f"Invalid start in page range '{value}'.")
-    if parts[1] != "":
-        try:
-            result["end"] = int(parts[1])
-        except ValueError:
-            raise ValueError(f"Invalid end in page range '{value}'.")
-    if not result:
-        raise ValueError(
-            f"Invalid page range '{value}'. Use start:end (e.g. 0:4 or -3:-1)."
-        )
-    return result
+    """Build ranges are inclusive. Empty bounds default to first and last."""
+    if not re.fullmatch(r"(?:-?\d+)?:(?:-?\d+)?", value) or value == ":":
+        raise UserError("Expected an inclusive page range such as 0:2 or -2:-1.")
+    first, last = value.split(":")
+    start, end = int(first or 0), int(last or -1)
+    if (start < 0) == (end < 0) and start > end:
+        raise UserError("Page range starts after its end.")
+    return {"start": start, "end": end}
 
 
 def parse_csv(value: str) -> list[str]:
-    """Split a comma-separated string into a list of trimmed, non-empty strings."""
-    if not value:
-        return []
-    return [item.strip() for item in str(value).split(",") if item.strip()]
+    items = [item.strip() for item in value.split(",")]
+    if not all(items):
+        raise UserError("Expected a comma-separated list without empty entries.")
+    return items
 
 
 def parse_integer_csv(value: str) -> list[int]:
-    """Split a comma-separated string into a list of integers."""
-    result = []
-    for item in parse_csv(value):
-        try:
-            result.append(int(item))
-        except ValueError:
-            raise ValueError(f"Invalid integer value: '{item}'")
-    return result
-
-
-def assert_local_file(value: str, arg: str) -> str:
-    """Raise if value looks like a URL; otherwise return the path."""
-    v = str(value).strip()
-    if v.startswith("http://") or v.startswith("https://"):
-        raise ValueError(f"--{arg} must be a local file path for this operation.")
-    return v
-
-
-def read_json_file(path: str) -> Any:
-    """Read and parse a JSON file."""
     try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except json.JSONDecodeError as e:
-        raise ValueError(f"Invalid JSON in file ({path}): {e}") from e
+        return [int(item) for item in parse_csv(value)]
+    except ValueError:
+        raise UserError("Expected comma-separated integer page indices.") from None
 
 
-def parse_json_string(s: str) -> Any:
-    """Parse a JSON string."""
+def json_options(path: str | None, inline: str | None) -> dict:
+    if path is not None and inline is not None:
+        raise UserError("Supply either a JSON file or inline JSON, not both.")
     try:
-        return json.loads(s)
-    except json.JSONDecodeError as e:
-        raise ValueError(f"Invalid JSON string: {e}") from e
+        text = Path(path).read_text(encoding="utf-8") if path is not None else inline
+        value = json.loads(text) if text is not None else {}
+        if not isinstance(value, dict):
+            raise TypeError
+        return value
+    except (OSError, TypeError, ValueError):
+        raise UserError("Expected a readable JSON object.") from None
 
 
 def fix_negative_args() -> list[str]:
-    """Return sys.argv[1:] with negative numeric values joined to their flag.
-
-    argparse treats values like ``-1`` or ``-1:3`` as unknown option flags when
-    passed as a separate token. This helper reattaches them using ``=`` so that
-    ``--pages -1`` becomes ``--pages=-1`` before argparse sees the arguments.
-    """
-    argv = sys.argv[1:]
+    """Keep argparse from interpreting negative page selections as flags."""
     result = []
-    i = 0
-    while i < len(argv):
-        arg = argv[i]
-        if (
-            arg.startswith("--")
-            and "=" not in arg
-            and i + 1 < len(argv)
-            and _NEGATIVE_VALUE_RE.match(argv[i + 1])
-        ):
-            result.append(f"{arg}={argv[i + 1]}")
-            i += 2
+    for arg in sys.argv[1:]:
+        if result and result[-1] in ("--pages", "--ranges") and re.match(r"^-\d", arg):
+            result[-1] += "=" + arg
         else:
             result.append(arg)
-            i += 1
     return result
-
-
-def handle_error(e: Exception) -> NoReturn:
-    """Print the error message and exit with code 1."""
-    print(str(e), file=sys.stderr)
-    sys.exit(1)

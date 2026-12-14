@@ -8,16 +8,15 @@ existing, sanitized evidence, not a new submission.
 
 | Symptom | Next check |
 | --- | --- |
-| `NutrientClient` has no `merge`, `convert`, `ocr` or similar method; no `nutrient_dws.builder` | The helpers use the 3.x SDK surface. [Use the isolated interpreter](../SKILL.md#run-a-one-shot-task) if permitted, not an unpinned project install. Help alone doesn't exercise the client. A current application should use its supported SDK or HTTPS. |
-| Copied template can't import `lib` | The original lookup was relative to the installed template. Fix only the [temporary copy](workflow-recipes.md#temporary-python-workflow-for-one-off-work). |
-| Wrong paths, extra input, missing output | Resolve from the caller's directory. Check absolute paths, commas in merge inputs, output permissions and collisions. Preflight each split filename. The helpers don't prevent overwrites. |
-| `'buffer'` after HTML or Markdown conversion | SDK 3.1.0 returns `content`; `convert.py` uses a binary writer. The request may have completed. Recover any retained response first. Choose a text-aware path for future work. |
-| Some split results missing | A range can dispatch independently of other ranges. Reconcile requests and retained outputs even if no writes occurred. Don't repeat the whole batch. |
+| Missing client methods or `nutrient_dws.builder` | Check for an outdated script or copy of the template. Use the current [script launcher](../SKILL.md#run-a-one-shot-task) with its declared 5.x dependencies. Help alone doesn't test dispatch. |
+| Copied template can't import `lib` | Supply the installed skill's absolute `SKILL_DIR` to the [temporary copy](workflow-recipes.md#temporary-python-workflow-for-one-off-work). |
+| Wrong paths, extra input, missing output | Resolve from the caller's directory. Check absolute paths, commas in merge inputs, output permissions, hard-link support and collisions, including secondary outputs. Never remove an existing file to force a retry. |
+| Unexpected response type or invalid artifact | Check the requested format, single image versus ZIP, size budget and actual media type. A legacy `'buffer'` error on text conversion also occurs after dispatch. Recover any retained response first. |
+| Some split results missing | The first failure stops the sequence. Keep completed files and reconcile the uncertain range. Don't repeat the whole batch. |
 | App fails but direct request works | Compare the actual authorized input versions, multipart field names, proxy limits, timeouts, storage writes and download permissions. Keep auth and CSRF controls intact. |
 
-For local reproduction, use the installed `scripts/` directory, not the historical
-`nutrient-document-processing/` paths in the testing guide. Mock transport before exercising
-any real command arguments. The guide's happy paths otherwise submit live requests.
+For local reproduction, run the [offline transport tests](../tests/testing-guide.md) before
+considering an authorized live request.
 
 ## HTTP and job recovery
 
@@ -25,7 +24,7 @@ Use status first, then a bounded error body if available. [Error details](https:
 may be flat, nested under `error` or absent. Keep a safe operation name, time, status and a
 validated `requestId`. Inspect sanitized `failingPaths` locally for the offending field. Never
 relay raw provider text, full instructions, credentials, job tokens, document contents or private
-URLs. The CLI can print unfiltered exceptions. Share files with [Support](https://www.nutrient.io/guides/dws-processor/support.md)
+URLs. Check logs for sensitive paths before sharing. Share files with [Support](https://www.nutrient.io/guides/dws-processor/support.md)
 only with explicit permission.
 
 | Signal | Safe response |

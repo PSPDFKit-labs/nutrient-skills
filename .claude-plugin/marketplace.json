@@ -13,7 +13,7 @@
     {
       "name": "nutrient-dws",
       "description": "Document processing skills powered by the Nutrient Document Web Services API. Includes the document-processor-api skill (convert, merge, OCR, watermark, redact, sign, optimize), the document-extraction-api skill (structural parse / Markdown via /extraction/parse), and the ai-gateway skill (OpenAI-compatible chat models and calibrated yes/no, choice, and score judgments via the Nutrient AI Gateway).",
-      "version": "2.1.1",
+      "version": "2.2.0",
       "source": "./plugins/nutrient-dws",
       "author": {
         "name": "Nutrient",

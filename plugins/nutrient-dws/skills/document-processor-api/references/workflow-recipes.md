@@ -49,24 +49,15 @@ For an application implement an ordinary backend module instead. For an approved
 file job, use direct Build when simpler. If using the bundled builder template:
 
 1. Set `SKILL_DIR` to the absolute, trusted installed skill directory and `WORK` to a new
-   private temporary directory outside it. Use [the isolated 3.1.0 runtime](../SKILL.md#run-a-one-shot-task)
-   only if permitted. Copy `assets/templates/custom-workflow-template.py` to `$WORK/job.py`.
-   Never add a generated pipeline under `scripts/`.
-2. The template's relative lookup breaks when moved. **In the disposable copy only**, replace
-   its `sys.path.insert(...)` line with these lines before the `lib.common` import. Supply the
-   trusted path from the invoking process, never from uploaded data:
-
-```python
-import os
-sys.path.insert(0, str(Path(os.environ["SKILL_DIR"]).resolve(strict=True) / "scripts"))
-```
-
-3. Replace the sample OCR and watermark actions with exactly the requested operations. Choose
-   part-local versus assembled scope deliberately. `write_workflow_output` expects binary output;
-   don't use it for text or structured JSON. Check imports without processing a file:
+   private temporary directory outside it. Copy `assets/templates/custom-workflow-template.py`
+   to `$WORK/job.py`. Never add a generated pipeline under `scripts/`.
+2. Replace the sample OCR and watermark actions with exactly the requested operations. Choose
+   part-local versus assembled scope deliberately. Set `output` on `build()` for a non-PDF result.
+3. Pass the trusted `SKILL_DIR` from the invoking process, never from uploaded data. No import
+   edits are required. Check the [helper runtime](../SKILL.md#run-a-one-shot-task) without processing:
 
 ```bash
-SKILL_DIR="$SKILL_DIR" uv run --no-project --with 'nutrient-dws==3.1.0' python -B "$WORK/job.py" --help
+SKILL_DIR="$SKILL_DIR" uv run "$WORK/job.py" --help
 ```
 
 4. Mock the request and verify action order before live use. Only with data and spend approval,

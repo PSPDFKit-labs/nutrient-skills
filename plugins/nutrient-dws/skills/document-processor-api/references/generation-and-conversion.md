@@ -69,8 +69,8 @@ Verify actual type, page count, dimensions and order before naming or unpacking 
 ## Helper boundaries
 
 Use [the isolated launcher](../SKILL.md#run-a-one-shot-task) with `convert.py --format pdf`
-or another compatible binary target. CLI format names are not literal Build output types.
-The 3.1.0 client supplies a default resolution for image conversion; use direct Build for
-precise page selection or dimensions. Avoid `convert.py --format html` and `--format markdown`:
-the client returns `content` but the writer expects `buffer`, so a completed request can fail
-locally. Choose the supported path **before** sending the file. Don't auto-retry a writer error.
+or another supported target. `--format html` requests page layout; `--format markdown` writes
+Markdown. Both require UTF-8 text with a matching response type. For images the helper requests
+300 dpi. Choose a `.zip` destination for multiple pages and an image filename for one page.
+A mismatched response is refused, not renamed. Use direct Build for precise selection or dimensions.
+Check the page count **before** sending the file; don't auto-retry a writer error.

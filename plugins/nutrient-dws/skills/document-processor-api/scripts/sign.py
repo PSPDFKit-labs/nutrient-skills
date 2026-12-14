@@ -1,27 +1,14 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
 
-import argparse
-import asyncio
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import (
-    create_client,
-    write_binary_output,
-    assert_local_file,
-    read_json_file,
-    parse_json_string,
-    handle_error,
-)
+from lib.common import Parser, json_options, run
+from lib.processor import sign
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(
+def main() -> None:
+    parser = Parser(
         description="Digitally sign a PDF.",
         epilog="Note: sign() only supports local file inputs for the main PDF.",
     )
@@ -33,7 +20,9 @@ async def main() -> None:
         help="Path to JSON file with signature data.",
     )
     parser.add_argument(
-        "--signature-json", dest="signature_json", help="JSON string with signature data."
+        "--signature-json",
+        dest="signature_json",
+        help="JSON string with signature data.",
     )
     parser.add_argument("--image", help="Local path to a signature image.")
     parser.add_argument(
@@ -41,27 +30,8 @@ async def main() -> None:
     )
     args = parser.parse_args()
 
-    input_path = assert_local_file(args.input, "input")
-
-    signature_data = None
-    if args.signature_json_file:
-        signature_data = read_json_file(args.signature_json_file)
-    if args.signature_json:
-        signature_data = parse_json_string(args.signature_json)
-
-    options: dict = {}
-    if args.image:
-        options["image"] = assert_local_file(args.image, "image")
-    if args.graphic_image:
-        options["graphicImage"] = assert_local_file(args.graphic_image, "graphic-image")
-
-    client = create_client()
-    result = await client.sign(input_path, signature_data, options or None)
-    write_binary_output(result, args.out)
+    sign(args, json_options(args.signature_json_file, args.signature_json))
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)

@@ -14,7 +14,7 @@ metadata:
   version: "2.0"
   homepage: "https://www.nutrient.io/api/"
   repository: "https://github.com/PSPDFKit-labs/nutrient-skills"
-  compatibility: "Bundled helpers use Python 3.10+, uv and the 3.x client. Application integrations use server-side HTTPS or a supported SDK. Cloud operations require internet and authorized credentials."
+  compatibility: "Bundled helpers use Python 3.10+, uv and the 5.x client. Application integrations use server-side HTTPS or a supported SDK. Cloud operations require internet and authorized credentials."
   short-description: "Generate, convert, assemble, OCR, redact, sign, archive, and optimize documents"
 ---
 
@@ -39,13 +39,11 @@ processing terms; never upload sensitive personal data on a retention-enabled pl
 synthetic files for tests. Without permission, stay local: inspect files, prepare instructions
 or test with mocks. Don't change accounts, plans or billing.
 
-**Helper runtime:** these scripts use the old `NutrientClient` convenience methods. Their
-unpinned inline dependency can resolve to an incompatible SDK (4+). Even `--help` may work
-while `merge` is missing. Where permitted, run the **interpreter** in a separate environment
-with `nutrient-dws==3.1.0`, not the script as the `uv run` target. This is a workaround for
-the bundled scripts only. Don't downgrade a host project or run `uv add` to fix them. If the
-older package isn't allowed or the helper can't represent the task, use the [HTTP contract](references/request-basics.md)
-or an existing compatible application client instead, **before** submission.
+**Helper runtime:** run the **script** with `uv run` so it uses its isolated dependencies
+(`nutrient-dws>=5.0.6,<6`, HTTPX and pypdf). Don't install them in a host project. For more
+than ten distinct local files, comma-containing merge paths or options the CLI can't express,
+choose the [HTTP contract](references/request-basics.md) **before** submission. Use only
+approved HTTPS URLs for remote inputs; the service fetches them, not the helper.
 
 Set `SKILL_DIR` to the absolute directory containing this file. Keep the caller's working
 directory. Supply `NUTRIENT_API_KEY` privately through the process environment for approved
@@ -53,29 +51,28 @@ calls; never paste it into chat, command arguments, code, browser variables or l
 preloaded dependency cache, `uv run --offline` prevents package downloads, **not** API calls.
 
 ```bash
-uv run --no-project --with 'nutrient-dws==3.1.0' python -B "$SKILL_DIR/scripts/merge.py" --help
+uv run "$SKILL_DIR/scripts/merge.py" --help
 ```
 
 **Pick one command**, not the whole block. Set absolute input paths (`FIRST`, `SECOND`,
 `PDF`, `DOCX`, `SCAN`) and `OUT` to a new private directory. Preflight every destination,
-including split filenames. The writers can overwrite files and follow symlinks. Never use an
-input, alias or existing target. For paths containing commas, avoid the merge helper's CSV
-input and use individual multipart fields instead.
+including split filenames. Helpers refuse existing files and symlink targets. Use a trusted
+local filesystem supporting hard links. Don't use an input or its alias as a destination.
 
 ```bash
-uv run --no-project --with 'nutrient-dws==3.1.0' python -B "$SKILL_DIR/scripts/merge.py" --inputs "$FIRST,$SECOND" --out "$OUT/packet.pdf"
-uv run --no-project --with 'nutrient-dws==3.1.0' python -B "$SKILL_DIR/scripts/split.py" --input "$PDF" --ranges '0:2,-2:-1' --out-dir "$OUT" --prefix section
-uv run --no-project --with 'nutrient-dws==3.1.0' python -B "$SKILL_DIR/scripts/convert.py" --input "$DOCX" --format pdf --out "$OUT/report.pdf"
-uv run --no-project --with 'nutrient-dws==3.1.0' python -B "$SKILL_DIR/scripts/ocr.py" --input "$SCAN" --languages english --out "$OUT/searchable.pdf"
-uv run --no-project --with 'nutrient-dws==3.1.0' python -B "$SKILL_DIR/scripts/extract-text.py" --input "$PDF" --out "$OUT/text.json" --plain-out "$OUT/text.txt"
+uv run "$SKILL_DIR/scripts/merge.py" --inputs "$FIRST,$SECOND" --out "$OUT/packet.pdf"
+uv run "$SKILL_DIR/scripts/split.py" --input "$PDF" --ranges '0:2,-2:-1' --out-dir "$OUT" --prefix section
+uv run "$SKILL_DIR/scripts/convert.py" --input "$DOCX" --format pdf --out "$OUT/report.pdf"
+uv run "$SKILL_DIR/scripts/ocr.py" --input "$SCAN" --languages english --out "$OUT/searchable.pdf"
+uv run "$SKILL_DIR/scripts/extract-text.py" --input "$PDF" --out "$OUT/text.json" --plain-out "$OUT/text.txt"
 ```
 
 - **Build ranges are zero-based and inclusive.** `0:0` = first page, `0:2` = first three,
-  `-2:-1` = last two. The split example assumes at least five pages and sends **two concurrent
+  `-2:-1` = last two. The split example assumes at least five pages and sends **two sequential
   requests**, producing `section-01.pdf` and `section-02.pdf`. For one packet use ordered
   parts instead. Check page count, overlap and order first. AI redaction has different bounds.
-- **Inspect before delivery.** Exit 0 or a `.pdf` suffix isn't proof: a helper can save HTML as
-  a PDF. Check format, open the file, compare expected pages, text or data, and inspect visible
+- **Inspect before delivery.** Helpers check the response type and screen the artifact, not its
+  fidelity. Open the file, compare expected pages, text or data, and inspect visible
   changes. Keep originals. Report output paths, checks performed and any gaps. Don't replay an
   ambiguous request or switch to another client after a possibly billed failure.
 
@@ -86,10 +83,10 @@ matching reference. Prefer authorized bytes to arbitrary URLs.
 
 | Task | Helper or direct route |
 | --- | --- |
-| [Generate or convert](references/generation-and-conversion.md) | `convert.py` for binary conversions. Use direct HTTP for HTML templates, layout, HTML or Markdown results and precise image selection. |
+| [Generate or convert](references/generation-and-conversion.md) | `convert.py` for binary, HTML or Markdown output. Use direct HTTP for templates, custom layout or precise image selection. |
 | [Assemble and edit](references/pdf-manipulation.md) | `merge.py`, `split.py`, `rotate.py`, `add-pages.py`, `duplicate-pages.py`, `delete-pages.py`. Keep at least one page. Confirm before flattening editable content. |
 | [OCR and extract](references/extraction-and-ocr.md) | `ocr.py`, `extract-text.py`, `extract-table.py`, `extract-key-value-pairs.py`. Check text coverage first. Searchable PDF and JSON are distinct outputs. |
-| [Protect, mark, fill and sign](references/security-signing-and-forms.md) | `watermark-text.py`, `redact-ai.py` (local PDF, staged by default), `sign.py` (local PDF), `password-protect.py` (passwords in arguments; use a private backend for real secrets). Prefer explicit patterns over AI for known targets. Sign last. |
+| [Protect, mark, fill and sign](references/security-signing-and-forms.md) | `watermark-text.py`, `redact-ai.py` (local PDF, staged by default), `sign.py` (local PDF), `password-protect.py` (inject passwords privately via environment). Prefer explicit patterns over AI for known targets. Sign last. |
 | [Compliance and delivery](references/compliance-and-optimization.md) | `convert.py` for PDF/A; `optimize.py` for compression and linearization options. Validate the final artifact; never mutate a signed original. |
 
 ## Multiple operations and product boundaries

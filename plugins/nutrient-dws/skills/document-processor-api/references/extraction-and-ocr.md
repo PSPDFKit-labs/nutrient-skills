@@ -54,7 +54,7 @@ can guide recognition. Check how the selected output already performs recognitio
 adding a separate OCR request. If the user needs **both** a searchable PDF and extracted data,
 retain the approved PDF and extract from that version as a second operation. Budget both.
 
-The extraction helpers write the client's `data` object to JSON and accept `--pages` with
+The extraction helpers save the JSON response with top-level `pages` and accept `--pages` with
 [Build ranges](pdf-manipulation.md). Validate the data against the expected pages and values.
 An empty result could mean no matching content, poor recognition or the wrong version; inspect
 the source and selected flags before paying to process it again.

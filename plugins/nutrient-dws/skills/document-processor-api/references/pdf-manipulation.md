@@ -37,11 +37,14 @@ pages, not printed labels; clarify if front matter changes the intended numberin
 ```
 
 **Separate outputs:** `split.py --ranges '0:2,-2:-1' --out-dir "$OUT" --prefix section`
-uses one concurrent Build per range in SDK 3.1.0, not a single ZIP response. Expect
-`section-01.pdf` and `section-02.pdf` in **requested range order**, regardless of which request
-arrives first. Use a multi-page PDF, a fresh directory and a simple controlled prefix. Check bounds and intentional overlap before submission. Limit the number
-of ranges per run. A failure can leave completed requests without local files; reconcile before
-retrying. Never infer that all calls failed from an empty directory.
+uses **one Build per range**, not a single ZIP response. Expect `section-01.pdf` and
+`section-02.pdf` in requested range order. All names are checked before submission. The helper
+saves each result before starting the next and stops at the first failure. Keep earlier files;
+reconcile the failed range before retrying. Use a multi-page PDF, a fresh directory and a simple
+filename prefix. Check bounds and intentional overlap before submission.
+
+For remote inputs, provide a trustworthy `--page-count` for deletion, indexed insertion or
+partial rotation. For split it enables bounds checks. Local PDFs are counted with pypdf.
 
 For `duplicate-pages.py --pages 1,0,1` the values are **indices**, not ranges: output pages
 2, 1, 2 only. `delete-pages.py` takes indices to omit; retain at least one page. For a leading

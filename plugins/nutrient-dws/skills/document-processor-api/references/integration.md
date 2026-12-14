@@ -13,7 +13,7 @@ default. If there's no trusted backend, agree on the smallest addition first.
   [operation contract](request-basics.md). A small synchronous merge is a teaching example,
   not an instruction to perform it. A single supported Build often replaces a chain of uploads.
 - Keep Processor calls in a server module. Use existing supported SDK methods or raw HTTP.
-  The legacy helper pin is **not** an application dependency. In the [modern Python client](https://pypi.org/project/nutrient-dws/),
+  The CLI's isolated environment isn't an application dependency. In the [modern Python client](https://pypi.org/project/nutrient-dws/),
   use the `processor` namespace, pass file contents or streams rather than path strings, and
   handle streamed file results. `AsyncNutrientClient` enables asynchronous Python I/O; it
   doesn't by itself request a background job. Check method-specific timeout and retry defaults.

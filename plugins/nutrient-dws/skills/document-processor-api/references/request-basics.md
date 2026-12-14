@@ -62,8 +62,10 @@ Use `output` to select the result. For passwords and signing see [security](secu
 
 Require the documented status and media type (ignoring parameters), bound reads even without
 `Content-Length` and check actual content before naming, storing or forwarding it. These are
-application safeguards. A helper's printed MIME type can reflect the requested format rather
-than what the service sent.
+application safeguards. The CLI accepts only HTTP 200, checks the response media type and
+limits each result to 32 MiB for text/JSON or 512 MiB for binary files. These are local limits,
+not service limits. It checks PDF structure and encryption state, image signatures or archive
+entries, and text or page JSON shape. It doesn't prove fidelity or compliance.
 
 | Request | Expected response and independent check |
 | --- | --- |
@@ -71,7 +73,7 @@ than what the service sent.
 | `image` | Single image or multi-page `application/zip`. Check format, page count, order and dimensions. Bound decompression. |
 | `json-content` | `200 application/json`. Parse `pages` and verify the requested fields and representative values. |
 | `docx`, `xlsx`, `pptx` | Corresponding Office media type and readable package, not just a ZIP signature. Check layout or cells. |
-| `html` or `markdown` | Text output. Check the operation's actual media type and encoding; never route through the legacy binary writer. |
+| `html` or `markdown` | Text output. Check the operation's actual media type and encoding; inspect the actual text and layout. |
 | [Asynchronous Build](integration.md#asynchronous-build) | `202` job metadata first, not the artifact. Download and validate the selected output only after completion. |
 
 A response error can be JSON, HTML or empty. Don't write it to the final path. For uncertain

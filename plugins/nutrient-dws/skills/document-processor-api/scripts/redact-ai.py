@@ -1,25 +1,21 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
 
-import argparse
-import asyncio
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import create_client, write_binary_output, parse_page_range, handle_error, fix_negative_args
+from lib.common import Parser, UserError, fix_negative_args, parse_page_range, run
+from lib.processor import redact
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(
+def main() -> None:
+    parser = Parser(
         description="Create AI redactions and optionally apply them.",
-        epilog='Example: uv run scripts/redact-ai.py --input policy.pdf --criteria "Remove all emails" --mode apply --out redacted.pdf',
+        epilog='Example: uv run scripts/redact-ai.py --input policy.pdf --criteria "Remove all emails" --mode stage --out redacted.pdf',
     )
-    parser.add_argument("--input", required=True, help="Path or URL to the input document.")
-    parser.add_argument("--criteria", required=True, help="Natural-language redaction criteria.")
+    parser.add_argument("--input", required=True, help="Local PDF path.")
+    parser.add_argument(
+        "--criteria", required=True, help="Natural-language redaction criteria."
+    )
     parser.add_argument("--out", required=True, help="Output file path.")
     parser.add_argument(
         "--mode",
@@ -27,18 +23,15 @@ async def main() -> None:
         choices=["stage", "apply"],
         help="Redaction mode: stage (default) or apply.",
     )
-    parser.add_argument("--pages", help="Page range in start:end format.")
+    parser.add_argument(
+        "--pages", type=parse_page_range, help="Nonnegative inclusive start:end range."
+    )
     args = parser.parse_args(fix_negative_args())
 
-    pages = parse_page_range(args.pages) if args.pages else None
-
-    client = create_client()
-    result = await client.create_redactions_ai(args.input, args.criteria, args.mode, pages)
-    write_binary_output(result, args.out)
+    if not args.criteria.strip():
+        raise UserError("Supply nonempty redaction criteria.")
+    redact(args)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)

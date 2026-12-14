@@ -1,20 +1,14 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
 
-import argparse
-import asyncio
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import create_client, write_binary_output, handle_error
+from lib.common import Parser, parse_csv, run
+from lib.processor import build
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(description="Merge multiple documents into one PDF.")
+def main() -> None:
+    parser = Parser(description="Merge multiple documents into one PDF.")
     parser.add_argument(
         "--inputs",
         required=True,
@@ -23,17 +17,11 @@ async def main() -> None:
     parser.add_argument("--out", required=True, help="Output file path.")
     args = parser.parse_args()
 
-    inputs = [f.strip() for f in args.inputs.split(",") if f.strip()]
+    inputs = parse_csv(args.inputs)
     if len(inputs) < 2:
-        parser.error("--inputs must contain at least 2 files.")
-
-    client = create_client()
-    result = await client.merge(inputs)
-    write_binary_output(result, args.out)
+        parser.error("--inputs requires two files")
+    build([{"file": source} for source in inputs], args.out)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)
