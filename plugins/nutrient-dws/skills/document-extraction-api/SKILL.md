@@ -87,7 +87,8 @@ A summary saying “citations: present” doesn't establish that the total is su
 
 ## Parse a whole document
 
-`parse.py` accepts a local file. Choose **one** example; change paths for the actual task.
+`parse.py` accepts a local file and uses the Python SDK 5.x Extraction API. Choose **one**
+example and a new output path on a filesystem supporting hard links. Existing files are refused.
 For a public URL use the [direct Parse API](https://www.nutrient.io/guides/dws-data-extraction/parsing.md#json-body-with-url), not `--url` on this helper.
 
 ```bash
