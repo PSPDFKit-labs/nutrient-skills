@@ -15,7 +15,7 @@ existing, sanitized evidence, not a new submission.
 | Some split results missing | The first failure stops the sequence. Keep completed files and reconcile the uncertain range. Don't repeat the whole batch. |
 | App fails but direct request works | Compare the actual authorized input versions, multipart field names, proxy limits, timeouts, storage writes and download permissions. Keep auth and CSRF controls intact. |
 
-For local reproduction, run the [offline transport tests](../tests/testing-guide.md) before
+Start with the [local checks](../tests/testing-guide.md#local-checks-without-an-api-call) before
 considering an authorized live request.
 
 ## HTTP and job recovery
