@@ -648,6 +648,27 @@ def test_skill_md_routing_and_guardrails():
         assert f"`{doc_type}`" in text
 
 
+def test_runner_up_and_type_margin():
+    doc = doc_for(1)
+    assert doc["runner_up"]["type"] == "other" and abs(doc["type_margin"] - 0.0605) < 1e-4
+    assert not any(r["field"] == "(document type)" for r in doc["review"])  # off by default
+    flagged = doc_for(1, min_type_margin=0.1)
+    assert flagged["status"] == "extracted"  # a flag for a person, not a stop
+    assert any("ahead of 'other'" in r["reason"] for r in flagged["review"])
+    assert not any(r["field"] == "(document type)" for r in doc_for(3, min_type_margin=0.1)["review"])
+    assert R.runner_up({"label": "w2", "score": 0.9}) == (None, None)
+    assert R.runner_up({"label": "w2", "predictions": [{"label": "w2", "score": 0.9},
+                                                       {"label": "x", "score": "bad"}]}) == (None, None)
+    with tempfile.TemporaryDirectory() as d:
+        out = str(Path(d) / "r.json")
+        r = _run(["--input", str(FIX / "loan-file.pdf"), "--from-responses", str(FIX), "--out", out,
+                  "--min-type-margin", "0.1"])
+        assert r.returncode == 0 and "next: other 0.80" in r.stdout, r.stdout
+        report = json.loads(Path(out).read_text())
+        assert report["min_type_margin"] == 0.1
+        assert _run(["--input", str(FIX / "loan-file.pdf"), "--min-type-margin", "2"]).returncode == 2
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

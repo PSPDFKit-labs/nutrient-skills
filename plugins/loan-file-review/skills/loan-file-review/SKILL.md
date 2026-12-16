@@ -11,12 +11,12 @@ description: >-
   income. For a single invoice or a generic document, use document-extraction-api; to redact or
   merge PDFs, use document-processor-api.
 license: MIT
+compatibility: "Requires Python 3.10+, uv, and internet. Tested with Claude Code; written to the Agent Skills format used by Codex CLI, Cursor, and other compatible agents."
 metadata:
   author: nutrient-sdk
   version: "0.1"
   homepage: "https://www.nutrient.io/api/data-extraction-api/"
   repository: "https://github.com/PSPDFKit-labs/nutrient-skills"
-  compatibility: "Requires Python 3.10+, uv, and internet. Tested with Claude Code; written to the Agent Skills format used by Codex CLI, Cursor, and other compatible agents."
   short-description: "Loan documents to structured data with source locations, cross-checks, and a review list"
 ---
 
@@ -145,6 +145,10 @@ conversation, so treat the conversation as holding borrower data.
 - **Approximate match** means the value has a source position but isn't exactly the text there,
   such as a date written out in a different format. The report keeps its page and position, so
   the person can compare the two.
+- **Document type.** Each document keeps its type score, the runner-up label and the margin
+  between them (`runner_up`, `type_margin`). Each label is scored on its own, so `other` often
+  scores close behind. `--min-type-margin` sends a close call to a person; it's off by default,
+  so set it from packets that represent the user's documents.
 - **No source position** usually means the model worked the value out, such as a year added to a
   date printed as "10/05", or a form type inferred from a title.
 - **Citation formats.** The script reads citations in the format it was tested on
@@ -228,5 +232,8 @@ schema to `scripts/schemas/` (describe each field and say "null if not shown"), 
 ## Reference map
 
 - `references/lending-guardrails.md`: wording to use and avoid.
+- `references/walkthrough.md`: the whole pipeline on the sample, with no API key, for a
+  developer integrating the script.
 - `scripts/schemas/`: the extraction schema per document type.
 - `tests/fixtures/`: the fictional loan file and real API responses for it.
+- `evals/evals.json`: agent behavior test cases (prompts and what a good answer does).

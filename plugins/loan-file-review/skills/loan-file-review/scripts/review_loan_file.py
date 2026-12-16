@@ -309,7 +309,23 @@ def review_reason(path, value, meta, regions, cfg, min_groundedness):
     return None
 
 
-def build_document_report(segment, classification, extraction, min_groundedness, error=None):
+def runner_up(classification):
+    """The best-scoring label other than the chosen one, as (label, score), or (None, None).
+    Classify scores are per label, not shares of 1, so "other" can score close behind."""
+    if not isinstance(classification, dict):
+        return None, None
+    chosen = classification.get("label")
+    preds = classification.get("predictions")
+    rest = [p for p in preds if isinstance(p, dict) and p.get("label") != chosen
+            and is_score(p.get("score"))] if isinstance(preds, list) else []
+    if not rest:
+        return None, None
+    best = max(rest, key=lambda p: p["score"])
+    return safe_text(best.get("label"), 40), best["score"]
+
+
+def build_document_report(segment, classification, extraction, min_groundedness, error=None,
+                          min_type_margin=0.0):
     """One document's entry in the report, from the API responses for that segment."""
     start, end = segment["startPage"], segment["endPage"]
     label = classification.get("label") if isinstance(classification, dict) else None
@@ -317,7 +333,12 @@ def build_document_report(segment, classification, extraction, min_groundedness,
     if label not in DOC_TYPES:
         label = None
     cfg = DOC_TYPES.get(label or "", {})
+    second, second_score = runner_up(classification)
+    margin = round(score - second_score, 4) if is_score(score) and second_score is not None \
+        else None
     doc = {"pages": [start, end], "type": label, "type_score": score if is_score(score) else None,
+           "runner_up": {"type": second, "score": second_score} if second else None,
+           "type_margin": margin,
            "boundary_confidence": segment.get("boundaryConfidence"),
            "experimental": cfg.get("experimental", False), "status": "extracted",
            "page_sizes": [], "fields": {}, "review": []}
@@ -341,6 +362,9 @@ def build_document_report(segment, classification, extraction, min_groundedness,
         doc["status"] = "type_unclear"
         flag("(document type)", "document type unclear", start)
         return doc
+    if margin is not None and margin < min_type_margin:
+        flag("(document type)", f"type score only {margin:.2f} ahead of '{second}'; confirm "
+             "the document type before trusting its fields", start)
     if not cfg.get("schema"):
         doc["status"] = "no_schema"
         flag("(document)", "no schema for this type; read it by hand", start)
@@ -592,7 +616,9 @@ def summarize(report, show_values=False) -> str:
         p0, p1 = d["pages"]
         pages = f"page {p0}" if p0 == p1 else f"pages {p0}-{p1}"
         score = f"{d['type_score']:.2f}" if is_score(d["type_score"]) else "?"
-        lines.append(f"- {d['type'] or 'unknown'} ({pages}, type score {score})")
+        ru = d.get("runner_up")
+        nxt = f", next: {ru['type']} {ru['score']:.2f}" if ru else ""
+        lines.append(f"- {d['type'] or 'unknown'} ({pages}, type score {score}{nxt})")
         for path, f in d["fields"].items():
             mark = "CHECK  " if f["flag"] else "no flag"
             where = f"p.{f['page']}" if f["page"] else "no source"
@@ -901,7 +927,8 @@ def run_pipeline(inp, reader, pages, args, fetch):
             error = f"could not process this document ({type(e).__name__})"
         try:
             doc = build_document_report(seg, classification, extraction,
-                                        args.min_groundedness, error=error)
+                                        args.min_groundedness, error=error,
+                                        min_type_margin=args.min_type_margin)
         except Exception as e:  # noqa: BLE001
             doc = build_document_report(seg, None, None, args.min_groundedness,
                                         error=f"unexpected response shape ({type(e).__name__})")
@@ -922,6 +949,16 @@ def groundedness_arg(value):
     return x
 
 
+def margin_arg(value):
+    try:
+        x = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a number") from None
+    if not math.isfinite(x) or not 0 <= x <= 1:
+        raise argparse.ArgumentTypeError("must be between 0 and 1")
+    return x
+
+
 def build_parser():
     p = argparse.ArgumentParser(description="Review a loan file with the Nutrient Data "
                                 "Extraction API: split, classify, extract, cross-check, and "
@@ -933,6 +970,10 @@ def build_parser():
     p.add_argument("--mode", default="auto", choices=sorted(PRICE_PER_PAGE),
                    help="Parse mode before extraction (default: auto, which reads checkboxes).")
     p.add_argument("--min-groundedness", type=groundedness_arg, default=DEFAULT_MIN_GROUNDEDNESS)
+    p.add_argument("--min-type-margin", type=margin_arg, default=0.0,
+                   help="Flag a document type for review when its score leads the runner-up "
+                        "label by less than this. Default 0 (off): set it from your own "
+                        "representative packets.")
     p.add_argument("--confirm-over", type=int, default=DEFAULT_CONFIRM_OVER,
                    help=f"Stop above this many pages unless --yes (default {DEFAULT_CONFIRM_OVER}).")
     p.add_argument("--yes", action="store_true",
@@ -1068,6 +1109,7 @@ def main() -> None:
     report = {"report_version": REPORT_VERSION, "file": inp.name, "pages": pages,
               "source": "saved responses" if args.from_responses else "live API",
               "mode": args.mode, "min_groundedness": args.min_groundedness,
+              "min_type_margin": args.min_type_margin,
               "cost_usd": cost["usd"], "cost_credits": cost["credits"],
               "cost_unreported_calls": unreported,
               "split_ok": split_ok, "split_problems": split_problems, "documents": documents,
