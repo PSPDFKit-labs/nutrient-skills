@@ -30,6 +30,7 @@ Method and full tables: [PDF to Markdown benchmarks](https://github.com/PSPDFKit
 | [`nutrient-dws`](plugins/nutrient-dws) | `ai-gateway` | Call OpenAI-compatible chat models or the TypeSafe-compatible decision API (calibrated noul/choice/score judgments) via the Nutrient AI Gateway |
 | [`make-pdf`](plugins/make-pdf) | `make-pdf` | Generate PDFs from Markdown or HTML — single files or whole directories — with accessible PDF/UA, archival PDF/A, and watermark outputs, plus built-in conformance verification |
 | [`remediate-pdf`](plugins/remediate-pdf) | `remediate-pdf` | Make existing documents accessible with the Nutrient Accessibility API: auto-tag PDFs with PDF/UA semantic structure (headings, lists, tables, reading order), validate against PDF/UA-1 with a JSON report, and route Word, image, and scanned files through conversion and OCR first (offline check: verify with the bundled verify-pdf.py) |
+| [`loan-file-review`](plugins/loan-file-review) | `loan-file-review` | Developer preview. Review loan files with the Nutrient Data Extraction API: split a loan packet, classify pay stubs, bank statements, and appraisals, extract the fields underwriters review with their source page and position, cross-check values between documents, and list what a person should check. Not a lending decision |
 | [`pdf-to-markdown`](plugins/pdf-to-markdown) | `pdf-to-markdown` | Convert PDF content to structured Markdown |
 | [`pdf-to-text`](plugins/pdf-to-text) | `pdf-to-text` | Extract layout-preserving plain text from PDFs |
 | [`query`](plugins/query) | `query` | Find relevant passages in an extracted document with ranked keyword search |
@@ -48,6 +49,7 @@ npx skills add pspdfkit-labs/nutrient-skills --skill grounded-rag-ingestion
 npx skills add pspdfkit-labs/nutrient-skills --skill dws-viewer-api
 npx skills add pspdfkit-labs/nutrient-skills --skill make-pdf
 npx skills add pspdfkit-labs/nutrient-skills --skill remediate-pdf
+npx skills add pspdfkit-labs/nutrient-skills --skill loan-file-review
 npx skills add pspdfkit-labs/nutrient-skills --skill pdf-to-markdown
 npx skills add pspdfkit-labs/nutrient-skills --skill pdf-to-text
 npx skills add pspdfkit-labs/nutrient-skills --skill query
@@ -73,6 +75,7 @@ Both Claude Code and Codex support the `/plugin` command:
 /plugin install nutrient-dws@nutrient-skills
 /plugin install make-pdf@nutrient-skills
 /plugin install remediate-pdf@nutrient-skills
+/plugin install loan-file-review@nutrient-skills
 /plugin install pdf-to-markdown@nutrient-skills
 /plugin install pdf-to-text@nutrient-skills
 /plugin install query@nutrient-skills

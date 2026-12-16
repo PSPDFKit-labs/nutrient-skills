@@ -5,6 +5,8 @@ description: >-
   into Markdown or spatial elements, classify documents, or find boundaries in mixed
   packets. Use for one-off document tasks, integrating extraction into an existing
   application or worker, and troubleshooting requests, incorrect values or missing evidence.
+  For loan files or mortgage packets (pay stubs, bank statements, appraisals), use
+  loan-file-review.
 license: MIT
 metadata:
   author: nutrient-sdk

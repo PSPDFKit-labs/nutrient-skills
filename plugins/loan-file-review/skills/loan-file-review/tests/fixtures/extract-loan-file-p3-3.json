@@ -1,0 +1,482 @@
+{
+ "configuration": {
+  "apiVersion": "2026-05-25",
+  "engine": {
+   "requestedEngineVersion": "stable"
+  },
+  "maxLanguages": 2,
+  "maxScripts": 2,
+  "mode": "auto"
+ },
+ "metrics": {
+  "pagesProcessed": 1,
+  "processingTimeMs": 8132
+ },
+ "output": {
+  "data": {
+   "form_type": "1004",
+   "property_address": "48 Maple Street, Springfield, IL 62704",
+   "borrower_name": "Jordan A. Example",
+   "lender_name": "Example Home Lending",
+   "property_type": "Single family",
+   "effective_date": "11/02/2026",
+   "contract_price": null,
+   "sales_comparison_value": 318000,
+   "opinion_of_market_value": 315000,
+   "condition_rating": null,
+   "occupant": "Owner",
+   "appraisal_made": null,
+   "in_flood_hazard_area": false
+  },
+  "metadata": {
+   "form_type": {
+    "bbox": {
+     "height": 38,
+     "width": 866,
+     "x": 161,
+     "y": 166
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.0032912851311266422
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 38,
+        "width": 866,
+        "x": 161,
+        "y": 166
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited-approx"
+    },
+    "match": "fuzzy_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 38,
+       "width": 866,
+       "x": 161,
+       "y": 166
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "property_address": {
+    "bbox": {
+     "height": 42.34130859375,
+     "width": 1030.124755859375,
+     "x": 493.479736328125,
+     "y": 270.65869140625
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.998268723487854
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 42.34130859375,
+        "width": 1030.124755859375,
+        "x": 493.479736328125,
+        "y": 270.65869140625
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 42.34130859375,
+       "width": 1030.124755859375,
+       "x": 493.479736328125,
+       "y": 270.65869140625
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "borrower_name": {
+    "bbox": {
+     "height": 43.724273681640625,
+     "width": 298.94482421875,
+     "x": 498.4896240234375,
+     "y": 332.11053466796875
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9961259961128235
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 43.724273681640625,
+        "width": 298.94482421875,
+        "x": 498.4896240234375,
+        "y": 332.11053466796875
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 43.724273681640625,
+       "width": 298.94482421875,
+       "x": 498.4896240234375,
+       "y": 332.11053466796875
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "lender_name": {
+    "bbox": {
+     "height": 42.6995849609375,
+     "width": 372.3470458984375,
+     "x": 1116.3697509765625,
+     "y": 332.43597412109375
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9912649989128113
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 42.6995849609375,
+        "width": 372.3470458984375,
+        "x": 1116.3697509765625,
+        "y": 332.43597412109375
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 42.6995849609375,
+       "width": 372.3470458984375,
+       "x": 1116.3697509765625,
+       "y": 332.43597412109375
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "property_type": {
+    "bbox": {
+     "height": 45.1859130859375,
+     "width": 206.87188720703125,
+     "x": 499.2271728515625,
+     "y": 392.09423828125
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9953071475028992
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 45.1859130859375,
+        "width": 206.87188720703125,
+        "x": 499.2271728515625,
+        "y": 392.09423828125
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 45.1859130859375,
+       "width": 206.87188720703125,
+       "x": 499.2271728515625,
+       "y": 392.09423828125
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "effective_date": {
+    "bbox": {
+     "height": 45.07958984375,
+     "width": 184.7142333984375,
+     "x": 1109.7105712890625,
+     "y": 452.23529052734375
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9986435770988464
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 45.07958984375,
+        "width": 184.7142333984375,
+        "x": 1109.7105712890625,
+        "y": 452.23529052734375
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 45.07958984375,
+       "width": 184.7142333984375,
+       "x": 1109.7105712890625,
+       "y": 452.23529052734375
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "contract_price": {
+    "citation": {
+     "regions": [],
+     "status": "uncited"
+    },
+    "match": "not_found"
+   },
+   "sales_comparison_value": {
+    "bbox": {
+     "height": 35.310791015625,
+     "width": 144.7220458984375,
+     "x": 1382.71728515625,
+     "y": 750.9235229492188
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9981465339660645,
+      "schemaValid": true
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 35.310791015625,
+        "width": 144.7220458984375,
+        "x": 1382.71728515625,
+        "y": 750.9235229492188
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 35.310791015625,
+       "width": 144.7220458984375,
+       "x": 1382.71728515625,
+       "y": 750.9235229492188
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "opinion_of_market_value": {
+    "bbox": {
+     "height": 37.7806396484375,
+     "width": 148.5806884765625,
+     "x": 1381.7418212890625,
+     "y": 811
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9962749481201172,
+      "schemaValid": true
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 37.7806396484375,
+        "width": 148.5806884765625,
+        "x": 1381.7418212890625,
+        "y": 811
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 37.7806396484375,
+       "width": 148.5806884765625,
+       "x": 1381.7418212890625,
+       "y": 811
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "condition_rating": {
+    "citation": {
+     "regions": [],
+     "status": "uncited"
+    },
+    "match": "not_found"
+   },
+   "occupant": {
+    "bbox": {
+     "height": 29.69158935546875,
+     "width": 116.6944580078125,
+     "x": 297.5943603515625,
+     "y": 540.3154907226562
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9619609117507935
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 29.69158935546875,
+        "width": 116.6944580078125,
+        "x": 297.5943603515625,
+        "y": 540.3154907226562
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 29.69158935546875,
+       "width": 116.6944580078125,
+       "x": 297.5943603515625,
+       "y": 540.3154907226562
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "appraisal_made": {
+    "citation": {
+     "regions": [],
+     "status": "uncited"
+    },
+    "match": "not_found"
+   },
+   "in_flood_hazard_area": {
+    "bbox": {
+     "height": 30.25750732421875,
+     "width": 71.62384033203125,
+     "x": 892.31494140625,
+     "y": 677.0469360351562
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9088405966758728,
+      "schemaValid": true
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 30.25750732421875,
+        "width": 71.62384033203125,
+        "x": 892.31494140625,
+        "y": 677.0469360351562
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 30.25750732421875,
+       "width": 71.62384033203125,
+       "x": 892.31494140625,
+       "y": 677.0469360351562
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   }
+  },
+  "pages": [
+   {
+    "height": 2200,
+    "page": 1,
+    "width": 1700
+   }
+  ],
+  "routing": [
+   {
+    "page": 1,
+    "tier": "agentic"
+   }
+  ]
+ },
+ "status": 200
+}

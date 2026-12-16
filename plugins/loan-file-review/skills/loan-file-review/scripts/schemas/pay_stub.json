@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "properties": {
+    "employee_name": {
+      "type": "string",
+      "description": "Employee's full name as printed. Null if not shown in the document."
+    },
+    "employer_name": {
+      "type": "string",
+      "description": "Employer's legal name. Null if not shown in the document."
+    },
+    "employer_address": {
+      "type": "string",
+      "description": "Employer's address. Null if not shown in the document."
+    },
+    "pay_period_start": {
+      "type": "string",
+      "description": "First day of the pay period, as printed. Null if not shown in the document."
+    },
+    "pay_period_end": {
+      "type": "string",
+      "description": "Last day of the pay period, as printed. Null if not shown in the document."
+    },
+    "pay_date": {
+      "type": "string",
+      "description": "Date the pay was issued, as printed. Null if not shown in the document."
+    },
+    "pay_frequency": {
+      "type": "string",
+      "description": "Pay frequency, such as weekly, biweekly, semi-monthly, or monthly. Null if not shown in the document."
+    },
+    "earnings": {
+      "type": "array",
+      "description": "Each earnings line, such as regular, overtime, bonus, or commission. Empty if none.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Earnings line name as printed."
+          },
+          "rate": {
+            "type": "number",
+            "description": "Hourly rate, if shown."
+          },
+          "hours": {
+            "type": "number",
+            "description": "Hours, if shown."
+          },
+          "current": {
+            "type": "number",
+            "description": "Amount for this period."
+          },
+          "ytd": {
+            "type": "number",
+            "description": "Year-to-date amount."
+          }
+        }
+      }
+    },
+    "gross_pay_current": {
+      "type": "number",
+      "description": "Total gross pay for this period. Null if not shown in the document."
+    },
+    "gross_pay_ytd": {
+      "type": "number",
+      "description": "Total gross pay year to date. Null if not shown in the document."
+    },
+    "net_pay_current": {
+      "type": "number",
+      "description": "Net pay for this period, after deductions. Null if not shown in the document."
+    },
+    "net_pay_ytd": {
+      "type": "number",
+      "description": "Net pay year to date. Null if not shown in the document."
+    }
+  }
+}

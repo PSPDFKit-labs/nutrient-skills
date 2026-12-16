@@ -1,0 +1,771 @@
+{
+ "configuration": {
+  "apiVersion": "2026-05-25",
+  "engine": {
+   "requestedEngineVersion": "stable"
+  },
+  "maxLanguages": 2,
+  "maxScripts": 2,
+  "mode": "auto"
+ },
+ "metrics": {
+  "pagesProcessed": 1,
+  "processingTimeMs": 7087
+ },
+ "output": {
+  "data": {
+   "account_holders": [
+    "Jordan A. Example"
+   ],
+   "institution_name": "Example Community Credit Union",
+   "account_type": "Checking",
+   "account_number_last4": "4417",
+   "statement_period_start": "2026-10-01",
+   "statement_period_end": "2026-10-31",
+   "beginning_balance": 12480.33,
+   "ending_balance": 14255.98,
+   "total_deposits": 5878.82,
+   "total_withdrawals": 4103.17,
+   "payroll_deposits": [
+    {
+     "date": "2026-10-05",
+     "description": "Payroll deposit \u2013 Example Logistics LLC",
+     "amount": 2939.41
+    },
+    {
+     "date": "2026-10-20",
+     "description": "Payroll deposit \u2013 Example Logistics LLC",
+     "amount": 2939.41
+    }
+   ],
+   "other_deposits": []
+  },
+  "metadata": {
+   "account_holders": [
+    {
+     "bbox": {
+      "height": 39.85614013671875,
+      "width": 299.6346130371094,
+      "x": 501.4485168457031,
+      "y": 273.14385986328125
+     },
+     "citation": {
+      "confidence": {
+       "groundedness": 0.9097559795965275
+      },
+      "regions": [
+       {
+        "bbox": {
+         "height": 39.85614013671875,
+         "width": 299.6346130371094,
+         "x": 501.4485168457031,
+         "y": 273.14385986328125
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       }
+      ],
+      "status": "cited"
+     },
+     "match": "id_match",
+     "pageIndex": 0,
+     "pageNumber": 1,
+     "source_bboxes": [
+      {
+       "bbox": {
+        "height": 39.85614013671875,
+        "width": 299.6346130371094,
+        "x": 501.4485168457031,
+        "y": 273.14385986328125
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ]
+    }
+   ],
+   "institution_name": {
+    "bbox": {
+     "height": 38.42047119140625,
+     "width": 603.2548217773438,
+     "x": 160.57908630371094,
+     "y": 166
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9963884353637695
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 38.42047119140625,
+        "width": 603.2548217773438,
+        "x": 160.57908630371094,
+        "y": 166
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 38.42047119140625,
+       "width": 603.2548217773438,
+       "x": 160.57908630371094,
+       "y": 166
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "account_type": {
+    "bbox": {
+     "height": 39.791046142578125,
+     "width": 159.74365234375,
+     "x": 1352.13330078125,
+     "y": 335.6310729980469
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9979574680328369
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 39.791046142578125,
+        "width": 159.74365234375,
+        "x": 1352.13330078125,
+        "y": 335.6310729980469
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 39.791046142578125,
+       "width": 159.74365234375,
+       "x": 1352.13330078125,
+       "y": 335.6310729980469
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "account_number_last4": {
+    "bbox": {
+     "height": 36.878753662109375,
+     "width": 137.0733642578125,
+     "x": 1360.4154052734375,
+     "y": 271.7999572753906
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.78773033618927
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 36.878753662109375,
+        "width": 137.0733642578125,
+        "x": 1360.4154052734375,
+        "y": 271.7999572753906
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 36.878753662109375,
+       "width": 137.0733642578125,
+       "x": 1360.4154052734375,
+       "y": 271.7999572753906
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "statement_period_start": {
+    "bbox": {
+     "height": 40.833709716796875,
+     "width": 461.0365295410156,
+     "x": 500.3865661621094,
+     "y": 334.18756103515625
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.965192973613739
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 40.833709716796875,
+        "width": 461.0365295410156,
+        "x": 500.3865661621094,
+        "y": 334.18756103515625
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited-approx"
+    },
+    "match": "fuzzy_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 40.833709716796875,
+       "width": 461.0365295410156,
+       "x": 500.3865661621094,
+       "y": 334.18756103515625
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "statement_period_end": {
+    "bbox": {
+     "height": 40.833709716796875,
+     "width": 461.0365295410156,
+     "x": 500.3865661621094,
+     "y": 334.18756103515625
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9881695508956909
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 40.833709716796875,
+        "width": 461.0365295410156,
+        "x": 500.3865661621094,
+        "y": 334.18756103515625
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 40.833709716796875,
+       "width": 461.0365295410156,
+       "x": 500.3865661621094,
+       "y": 334.18756103515625
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "beginning_balance": {
+    "bbox": {
+     "height": 40.37347412109375,
+     "width": 179.9853515625,
+     "x": 1353.2850341796875,
+     "y": 482.28814697265625
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9996904134750366,
+      "schemaValid": true
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 40.37347412109375,
+        "width": 179.9853515625,
+        "x": 1353.2850341796875,
+        "y": 482.28814697265625
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 40.37347412109375,
+       "width": 179.9853515625,
+       "x": 1353.2850341796875,
+       "y": 482.28814697265625
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "ending_balance": {
+    "bbox": {
+     "height": 38.25439453125,
+     "width": 174.8577880859375,
+     "x": 1355.6258544921875,
+     "y": 665.4766235351562
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9989504218101501,
+      "schemaValid": true
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 38.25439453125,
+        "width": 174.8577880859375,
+        "x": 1355.6258544921875,
+        "y": 665.4766235351562
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 38.25439453125,
+       "width": 174.8577880859375,
+       "x": 1355.6258544921875,
+       "y": 665.4766235351562
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "total_deposits": {
+    "bbox": {
+     "height": 40.026123046875,
+     "width": 161.6021728515625,
+     "x": 1372.3719482421875,
+     "y": 544
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9992616772651672,
+      "schemaValid": true
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 40.026123046875,
+        "width": 161.6021728515625,
+        "x": 1372.3719482421875,
+        "y": 544
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 40.026123046875,
+       "width": 161.6021728515625,
+       "x": 1372.3719482421875,
+       "y": 544
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "total_withdrawals": {
+    "bbox": {
+     "height": 38.228515625,
+     "width": 158.138427734375,
+     "x": 1372.3856201171875,
+     "y": 604.0833740234375
+    },
+    "citation": {
+     "confidence": {
+      "groundedness": 0.9996458292007446,
+      "schemaValid": true
+     },
+     "regions": [
+      {
+       "bbox": {
+        "height": 38.228515625,
+        "width": 158.138427734375,
+        "x": 1372.3856201171875,
+        "y": 604.0833740234375
+       },
+       "pageIndex": 0,
+       "pageNumber": 1
+      }
+     ],
+     "status": "cited"
+    },
+    "match": "id_match",
+    "pageIndex": 0,
+    "pageNumber": 1,
+    "source_bboxes": [
+     {
+      "bbox": {
+       "height": 38.228515625,
+       "width": 158.138427734375,
+       "x": 1372.3856201171875,
+       "y": 604.0833740234375
+      },
+      "pageIndex": 0,
+      "pageNumber": 1
+     }
+    ]
+   },
+   "payroll_deposits": [
+    {
+     "date": {
+      "bbox": {
+       "height": 521.5527954101562,
+       "width": 798.1117858886719,
+       "x": 163.31130981445312,
+       "y": 334.18756103515625
+      },
+      "citation": {
+       "confidence": {
+        "groundedness": 0.020303864032030106
+       },
+       "regions": [
+        {
+         "bbox": {
+          "height": 46.58380126953125,
+          "width": 99.04196166992188,
+          "x": 163.31130981445312,
+          "y": 809.1565551757812
+         },
+         "pageIndex": 0,
+         "pageNumber": 1
+        },
+        {
+         "bbox": {
+          "height": 40.833709716796875,
+          "width": 461.0365295410156,
+          "x": 500.3865661621094,
+          "y": 334.18756103515625
+         },
+         "pageIndex": 0,
+         "pageNumber": 1
+        }
+       ],
+       "status": "cited-approx"
+      },
+      "match": "fuzzy_match",
+      "pageIndex": 0,
+      "pageNumber": 1,
+      "source_bboxes": [
+       {
+        "bbox": {
+         "height": 46.58380126953125,
+         "width": 99.04196166992188,
+         "x": 163.31130981445312,
+         "y": 809.1565551757812
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       },
+       {
+        "bbox": {
+         "height": 40.833709716796875,
+         "width": 461.0365295410156,
+         "x": 500.3865661621094,
+         "y": 334.18756103515625
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       }
+      ]
+     },
+     "description": {
+      "bbox": {
+       "height": 47.93450927734375,
+       "width": 619.4042358398438,
+       "x": 296.8421630859375,
+       "y": 807.8626098632812
+      },
+      "citation": {
+       "confidence": {
+        "groundedness": 0.900039491188564
+       },
+       "regions": [
+        {
+         "bbox": {
+          "height": 47.93450927734375,
+          "width": 619.4042358398438,
+          "x": 296.8421630859375,
+          "y": 807.8626098632812
+         },
+         "pageIndex": 0,
+         "pageNumber": 1
+        }
+       ],
+       "status": "cited"
+      },
+      "match": "id_match",
+      "pageIndex": 0,
+      "pageNumber": 1,
+      "source_bboxes": [
+       {
+        "bbox": {
+         "height": 47.93450927734375,
+         "width": 619.4042358398438,
+         "x": 296.8421630859375,
+         "y": 807.8626098632812
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       }
+      ]
+     },
+     "amount": {
+      "bbox": {
+       "height": 45.52325439453125,
+       "width": 162.5289306640625,
+       "x": 1368.783447265625,
+       "y": 810.0716552734375
+      },
+      "citation": {
+       "confidence": {
+        "groundedness": 0.9334040496633871,
+        "schemaValid": true
+       },
+       "regions": [
+        {
+         "bbox": {
+          "height": 45.52325439453125,
+          "width": 162.5289306640625,
+          "x": 1368.783447265625,
+          "y": 810.0716552734375
+         },
+         "pageIndex": 0,
+         "pageNumber": 1
+        }
+       ],
+       "status": "cited"
+      },
+      "match": "id_match",
+      "pageIndex": 0,
+      "pageNumber": 1,
+      "source_bboxes": [
+       {
+        "bbox": {
+         "height": 45.52325439453125,
+         "width": 162.5289306640625,
+         "x": 1368.783447265625,
+         "y": 810.0716552734375
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       }
+      ]
+     }
+    },
+    {
+     "date": {
+      "bbox": {
+       "height": 703.2022094726562,
+       "width": 798.3127136230469,
+       "x": 163.11038208007812,
+       "y": 334.18756103515625
+      },
+      "citation": {
+       "confidence": {
+        "groundedness": 0.0005862276302650571
+       },
+       "regions": [
+        {
+         "bbox": {
+          "height": 47.1878662109375,
+          "width": 100.2896728515625,
+          "x": 163.11038208007812,
+          "y": 990.201904296875
+         },
+         "pageIndex": 0,
+         "pageNumber": 1
+        },
+        {
+         "bbox": {
+          "height": 40.833709716796875,
+          "width": 461.0365295410156,
+          "x": 500.3865661621094,
+          "y": 334.18756103515625
+         },
+         "pageIndex": 0,
+         "pageNumber": 1
+        }
+       ],
+       "status": "cited-approx"
+      },
+      "match": "fuzzy_match",
+      "pageIndex": 0,
+      "pageNumber": 1,
+      "source_bboxes": [
+       {
+        "bbox": {
+         "height": 47.1878662109375,
+         "width": 100.2896728515625,
+         "x": 163.11038208007812,
+         "y": 990.201904296875
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       },
+       {
+        "bbox": {
+         "height": 40.833709716796875,
+         "width": 461.0365295410156,
+         "x": 500.3865661621094,
+         "y": 334.18756103515625
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       }
+      ]
+     },
+     "description": {
+      "bbox": {
+       "height": 47.8248291015625,
+       "width": 614.4981689453125,
+       "x": 296.6208801269531,
+       "y": 988.7760009765625
+      },
+      "citation": {
+       "confidence": {
+        "groundedness": 0.901760149112741
+       },
+       "regions": [
+        {
+         "bbox": {
+          "height": 47.8248291015625,
+          "width": 614.4981689453125,
+          "x": 296.6208801269531,
+          "y": 988.7760009765625
+         },
+         "pageIndex": 0,
+         "pageNumber": 1
+        }
+       ],
+       "status": "cited"
+      },
+      "match": "id_match",
+      "pageIndex": 0,
+      "pageNumber": 1,
+      "source_bboxes": [
+       {
+        "bbox": {
+         "height": 47.8248291015625,
+         "width": 614.4981689453125,
+         "x": 296.6208801269531,
+         "y": 988.7760009765625
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       }
+      ]
+     },
+     "amount": {
+      "bbox": {
+       "height": 45.981201171875,
+       "width": 160.906005859375,
+       "x": 1369.69677734375,
+       "y": 990.299560546875
+      },
+      "citation": {
+       "confidence": {
+        "groundedness": 0.9253334676027118,
+        "schemaValid": true
+       },
+       "regions": [
+        {
+         "bbox": {
+          "height": 45.981201171875,
+          "width": 160.906005859375,
+          "x": 1369.69677734375,
+          "y": 990.299560546875
+         },
+         "pageIndex": 0,
+         "pageNumber": 1
+        }
+       ],
+       "status": "cited"
+      },
+      "match": "id_match",
+      "pageIndex": 0,
+      "pageNumber": 1,
+      "source_bboxes": [
+       {
+        "bbox": {
+         "height": 45.981201171875,
+         "width": 160.906005859375,
+         "x": 1369.69677734375,
+         "y": 990.299560546875
+        },
+        "pageIndex": 0,
+        "pageNumber": 1
+       }
+      ]
+     }
+    }
+   ],
+   "other_deposits": []
+  },
+  "pages": [
+   {
+    "height": 2200,
+    "page": 1,
+    "width": 1700
+   }
+  ],
+  "routing": [
+   {
+    "page": 1,
+    "tier": "agentic"
+   }
+  ]
+ },
+ "status": 200
+}

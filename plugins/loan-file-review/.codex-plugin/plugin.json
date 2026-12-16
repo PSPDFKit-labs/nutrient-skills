@@ -1,0 +1,28 @@
+{
+  "name": "loan-file-review",
+  "version": "0.1.0",
+  "description": "Review loan files with the Nutrient Data Extraction API: split a loan packet, classify each document, extract the fields underwriters review with the page and position each value came from, cross-check values between documents, and list what a person should check. Developer preview; not a lending decision.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Loan File Review"
+  },
+  "author": {
+    "name": "Nutrient",
+    "email": "support@nutrient.io"
+  },
+  "homepage": "https://nutrient.io",
+  "repository": "https://github.com/pspdfkit-labs/nutrient-skills",
+  "license": "MIT",
+  "keywords": [
+    "nutrient",
+    "pdf",
+    "lending",
+    "loan",
+    "underwriting",
+    "extraction",
+    "banking",
+    "pay-stub",
+    "bank-statement",
+    "appraisal"
+  ]
+}

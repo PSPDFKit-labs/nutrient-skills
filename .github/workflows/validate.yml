@@ -41,3 +41,11 @@ jobs:
           python scripts/test_autotag.py
           python scripts/test_validate.py
           python tests/smoke_autotag.py
+
+      - name: Run offline loan-file-review tests
+        shell: bash
+        working-directory: plugins/loan-file-review/skills/loan-file-review
+        env:
+          NUTRIENT_EXTRACT_API_KEY: ""
+          NUTRIENT_API_KEY: ""
+        run: python scripts/test_review_loan_file.py

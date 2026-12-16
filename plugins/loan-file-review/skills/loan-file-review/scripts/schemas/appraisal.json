@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "properties": {
+    "form_type": {
+      "type": "string",
+      "description": "Appraisal form, such as 1004, 1073, 1025, or 2055. Null if not shown in the document."
+    },
+    "property_address": {
+      "type": "string",
+      "description": "Subject property address. Null if not shown in the document."
+    },
+    "borrower_name": {
+      "type": "string",
+      "description": "Borrower's name. Null if not shown in the document."
+    },
+    "lender_name": {
+      "type": "string",
+      "description": "Lender or client name. Null if not shown in the document."
+    },
+    "property_type": {
+      "type": "string",
+      "description": "Property type, such as single family or condominium. Null if not shown in the document."
+    },
+    "effective_date": {
+      "type": "string",
+      "description": "Effective date of the appraisal. Null if not shown in the document."
+    },
+    "contract_price": {
+      "type": "number",
+      "description": "Contract price, if this is a purchase. Null if not shown in the document."
+    },
+    "sales_comparison_value": {
+      "type": "number",
+      "description": "Indicated value by the sales comparison approach. Null if not shown in the document."
+    },
+    "opinion_of_market_value": {
+      "type": "number",
+      "description": "Appraiser's final opinion of market value. Null if not shown in the document."
+    },
+    "condition_rating": {
+      "type": "string",
+      "description": "UAD condition rating, C1 to C6. Null if not shown in the document."
+    },
+    "occupant": {
+      "type": "string",
+      "enum": [
+        "Owner",
+        "Tenant",
+        "Vacant"
+      ],
+      "description": "The checked Occupant box. Null if not shown in the document."
+    },
+    "appraisal_made": {
+      "type": "string",
+      "enum": [
+        "as is",
+        "subject to completion per plans and specifications",
+        "subject to repairs or alterations",
+        "subject to required inspection"
+      ],
+      "description": "The checked 'This appraisal is made' box. Null if not shown in the document."
+    },
+    "in_flood_hazard_area": {
+      "type": "boolean",
+      "description": "The appraiser's answer to 'FEMA special flood hazard area': true for Yes, false for No. This is the appraiser's checkbox, not a flood determination. Null if not shown in the document."
+    }
+  }
+}

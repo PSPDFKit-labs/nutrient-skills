@@ -13,7 +13,7 @@
     {
       "name": "nutrient-dws",
       "description": "Document processing skills powered by the Nutrient Document Web Services API. Includes the document-processor-api skill (convert, merge, OCR, watermark, redact, sign, optimize), the document-extraction-api skill (structural parse / Markdown via /extraction/parse), and the ai-gateway skill (OpenAI-compatible chat models and calibrated yes/no, choice, and score judgments via the Nutrient AI Gateway).",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "source": "./plugins/nutrient-dws",
       "author": {
         "name": "Nutrient",
@@ -159,6 +159,29 @@
         "ai-assistant",
         "pdf",
         "development"
+      ]
+    },
+    {
+      "name": "loan-file-review",
+      "description": "Review loan files with the Nutrient Data Extraction API: split a loan packet, classify each document, extract the fields underwriters review with the page and position each value came from, cross-check values between documents, and list what a person should check. Developer preview; not a lending decision.",
+      "version": "0.1.0",
+      "source": "./plugins/loan-file-review",
+      "author": {
+        "name": "Nutrient",
+        "email": "support@nutrient.io"
+      },
+      "license": "MIT",
+      "keywords": [
+        "nutrient",
+        "pdf",
+        "lending",
+        "loan",
+        "underwriting",
+        "extraction",
+        "banking",
+        "pay-stub",
+        "bank-statement",
+        "appraisal"
       ]
     }
   ]
