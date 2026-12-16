@@ -92,7 +92,9 @@ checks from the saved responses:
 
 0. **Prepare and gate:**
    `uv run <skill-dir>/scripts/review_loan_file.py --input /abs/file.pdf --init-responses /abs/resp`.
-   It checks the page count against the cost gate (exit 2: ask the user first, as above), writes
+   Use a new, empty folder for each loan file: the script refuses a folder that holds another
+   PDF's responses, so one borrower's results can't end up in another borrower's report. It
+   checks the page count against the cost gate (exit 2: ask the user first, as above), writes
    `manifest.json` tying the folder to this PDF, and prints the labels and extract settings. Get
    the data-use confirmation from "Before you run it" before the first connector call.
 1. **Split** the whole PDF with the connector's `split_document` tool. Save the response as
@@ -121,12 +123,14 @@ result shown in chat: it can be a compact summary without citations, and it carr
 download credentials that don't belong in a file. (The script still accepts a tool result that
 nests the native body under `result`, and refuses a summary-only one.) A body without the
 `output` wrapper also works. Never write or edit a response yourself. If the split doesn't cover
-every page, the script treats the whole file as one document and flags it. The saved responses hold full borrower data: keep them
+every page, the script treats the whole file as one document, flags it, and exits 3. The saved responses hold full borrower data: keep them
 private and delete them after the review.
 
 ## Reading the result
 
-The script prints counts, the source (live API or saved responses), the billed cost, every field
+The script prints counts, the source (live API or saved responses), the billed cost (in dollars,
+or in credits for an account still on a credits plan; "not reported" when a response gave no cost,
+which isn't a zero charge), every field
 with `CHECK` or `no flag` and its page, and the cross-checks, **without the values**. Values,
 positions, and reasons are in the JSON report (written at `0600`). Pass `--show-values` only
 when the user asks. When you tell the user about results, the values come into this
@@ -138,8 +142,16 @@ conversation, so treat the conversation as holding borrower data.
   example "4417" read from "****4417", or a date the model completed), not that the model was
   unsure. A high score doesn't make a value right either: checkbox fields can be misread with a
   high score or come back empty, so they always go to a person.
+- **Approximate match** means the value has a source position but isn't exactly the text there,
+  such as a date written out in a different format. The report keeps its page and position, so
+  the person can compare the two.
 - **No source position** usually means the model worked the value out, such as a year added to a
   date printed as "10/05", or a form type inferred from a title.
+- **Citation formats.** The script reads citations in the format it was tested on
+  (`metadata.<field>.citation` with `regions` and `groundedness`) and in the format in the public
+  [citations guide](https://www.nutrient.io/guides/dws-data-extraction/extract/citations-and-confidence/)
+  (`match`, `bbox`, and `source_bboxes`). The second has no groundedness, so its `match` label
+  decides what's flagged.
 - **Cross-checks** report `match`, `partial` (for example a missing middle name), `differs`, or
   `cannot_check`. A difference is a prompt for a person to look, often a timing, formatting, or
   split-deposit difference, and never a fraud, authenticity, or negative credit signal. Name
@@ -157,7 +169,7 @@ Tell the user how many values to check and why, where each is (page), and any di
 | 0 | Report written |
 | 1 | Error, nothing processed |
 | 2 | Stopped at the cost gate: ask the user |
-| 3 | Report written but incomplete: the split failed or no document could be processed. Don't present it as a review result |
+| 3 | Report written but incomplete: the split failed or was malformed, or no document returned extracted values. The report says why (`incomplete_reasons`). Don't present it as a review result |
 | 4 | api.nutrient.io unreachable: use the connector path |
 
 ## Document types

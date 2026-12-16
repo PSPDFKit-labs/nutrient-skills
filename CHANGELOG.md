@@ -14,6 +14,7 @@ Initial release of the AI Gateway skill in the `nutrient-dws` plugin (2.1.0).
 
 ## Unreleased
 
+- `nutrient-dws` 2.1.2: the `document-extraction-api` skill now sends loan files to `loan-file-review`. Version bumped so existing installs receive the change.
 - Added the `loan-file-review` plugin (0.1.0, developer preview): reviews a loan file with the Data Extraction API (split, classify, extract with source page and position), flags missing, unsourced, low-groundedness, and checkbox values for a person, and cross-checks borrower names, pay stub net pay against payroll deposits, and bank balance arithmetic. Runs from responses saved through the Nutrient connector where api.nutrient.io is blocked. Document review support only, not a lending decision.
 - Codex marketplace: added `make-pdf` and `remediate-pdf`, which were installable from Claude Code only.
 - AGENTS.md: added a rule to bump a plugin's version with every change to its shipped files, and listed where the version is recorded.

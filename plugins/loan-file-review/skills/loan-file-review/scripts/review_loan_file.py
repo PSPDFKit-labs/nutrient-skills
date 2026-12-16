@@ -22,8 +22,8 @@ Groundedness says how well a value is backed by text on the page, not whether it
 testing, a misread checkbox scored 0.995. Checkbox fields always go to a person.
 
 Exit codes: 0 = report written; 1 = error; 2 = stopped at the cost gate (ask the user, then
-re-run with --yes); 3 = report written but incomplete (the split failed or every document
-failed); 4 = api.nutrient.io unreachable from this environment (use the connector path in
+re-run with --yes); 3 = report written but incomplete (the split failed or was malformed, or
+no document returned extracted values); 4 = api.nutrient.io unreachable from this environment (use the connector path in
 SKILL.md).
 """
 
@@ -165,16 +165,22 @@ def api_error_summary(status: int, body_text: str) -> str:
     return ". ".join(p for p in parts if p)
 
 
-def usage_cost(body) -> float:
-    """USD cost from a response's usage block, 0 when absent."""
+def usage_cost(body):
+    """(amount, unit) from a response's usage block: unit "usd" for plans billed in US dollars,
+    "credits" for accounts still on a credits plan (data_extraction_credits). None when the
+    response reports no cost, which is not the same as a zero charge."""
     usage = body.get("usage") if isinstance(body, dict) else None
     if not isinstance(usage, dict):
-        return 0.0
-    block = usage.get("global_usd") or usage.get("global") or {}
-    try:
-        return float(block.get("cost", 0)) if isinstance(block, dict) else 0.0
-    except (TypeError, ValueError):
-        return 0.0
+        return None
+    for key, unit in (("global_usd", "usd"), ("global", "usd"), ("data_extraction_credits", "credits")):
+        block = usage.get(key)
+        if isinstance(block, dict) and "cost" in block:
+            try:
+                amount = float(block["cost"])
+            except (TypeError, ValueError):
+                return None
+            return (amount, unit) if math.isfinite(amount) else None
+    return None
 
 
 def validate_segments(segments, page_count):
@@ -213,12 +219,38 @@ def validate_segments(segments, page_count):
     return clean, problems
 
 
+# Match labels of the flat citation format in the public citations guide, as citation statuses.
+MATCH_STATUS = {"id_match": "cited", "id_match_multiblock": "cited",
+                "id_match_partial": "cited-approx", "fuzzy_match": "cited-approx",
+                "not_found": "uncited"}
+
+
+def read_citation(meta):
+    """(format, status, raw regions, groundedness) for one value. Reads both citation formats:
+    "nested", which this skill was tested on (metadata.<field>.citation with status, regions,
+    and confidence.groundedness), and "flat", from the public citations guide (match, bbox,
+    pageNumber, and source_bboxes on metadata.<field>; its composite confidence is a different
+    measure from groundedness, so it isn't used as one). None for a value with no citation."""
+    if not isinstance(meta, dict):
+        return None, None, [], None
+    citation = meta.get("citation")
+    if isinstance(citation, dict):
+        conf = citation.get("confidence")
+        return ("nested", citation.get("status"), citation.get("regions") or [],
+                conf.get("groundedness") if isinstance(conf, dict) else None)
+    if "match" in meta or "source_bboxes" in meta:
+        regions = meta.get("source_bboxes") or \
+            ([{"pageNumber": meta.get("pageNumber"), "bbox": meta.get("bbox")}] if meta.get("bbox") else [])
+        return "flat", MATCH_STATUS.get(meta.get("match")), regions, None
+    return None, None, [], None
+
+
 def citation_regions(meta, start_page, seg_pages):
     """Source regions for one value, with pages mapped to the original packet. A region whose
     page isn't within the segment is dropped."""
-    citation = (meta or {}).get("citation") if isinstance(meta, dict) else None
     regions = []
-    for r in (citation.get("regions") if isinstance(citation, dict) else None) or []:
+    raw = read_citation(meta)[2]
+    for r in raw if isinstance(raw, list) else []:
         if not isinstance(r, dict):
             continue
         page, bbox = r.get("pageNumber"), r.get("bbox")
@@ -263,11 +295,13 @@ def review_reason(path, value, meta, regions, cfg, min_groundedness):
         return "checkbox or yes/no field: always checked by a person"
     if value is None or value == "":
         return "not found in the document"
-    citation = meta.get("citation") if isinstance(meta, dict) else None
-    if not isinstance(citation, dict) or citation.get("status") != "cited" or not regions:
+    fmt, status, _, score = read_citation(meta)
+    if status == "cited-approx" and regions:
+        return "approximate match: the value isn't exactly the text at its source; compare them"
+    if status != "cited" or not regions:
         return "no source location"
-    confidence = citation.get("confidence")
-    score = confidence.get("groundedness") if isinstance(confidence, dict) else None
+    if fmt == "flat":
+        return None  # this format has no groundedness; its match label is the signal
     if not is_score(score):
         return "groundedness missing or invalid"
     if score < min_groundedness:
@@ -285,7 +319,7 @@ def build_document_report(segment, classification, extraction, min_groundedness,
     cfg = DOC_TYPES.get(label or "", {})
     doc = {"pages": [start, end], "type": label, "type_score": score if is_score(score) else None,
            "boundary_confidence": segment.get("boundaryConfidence"),
-           "experimental": cfg.get("experimental", False),
+           "experimental": cfg.get("experimental", False), "status": "extracted",
            "page_sizes": [], "fields": {}, "review": []}
 
     def flag(field, reason, page=None):
@@ -300,17 +334,21 @@ def build_document_report(segment, classification, extraction, min_groundedness,
     elif bc < MIN_BOUNDARY:
         flag("(document boundary)", f"boundary confidence {bc:.2f} below {MIN_BOUNDARY}", start)
     if error:
+        doc["status"] = "failed"
         flag("(document)", f"processing failed: {error}", start)
         return doc
     if label is None or not is_score(score) or score < MIN_TYPE_SCORE:
+        doc["status"] = "type_unclear"
         flag("(document type)", "document type unclear", start)
         return doc
     if not cfg.get("schema"):
+        doc["status"] = "no_schema"
         flag("(document)", "no schema for this type; read it by hand", start)
         return doc
     out = extraction.get("output") if isinstance(extraction, dict) else None
     data = out.get("data") if isinstance(out, dict) else None
     if not isinstance(data, dict) or not data:
+        doc["status"] = "no_data"
         flag("(all fields)", "extraction returned no data", start)
         return doc
     meta = out.get("metadata") if isinstance(out.get("metadata"), dict) else {}
@@ -320,9 +358,7 @@ def build_document_report(segment, classification, extraction, min_groundedness,
     for path, value, m in walk_values(data, meta):
         regions = citation_regions(m, start, end - start + 1)
         reason = review_reason(path, value, m, regions, cfg, min_groundedness)
-        citation = m.get("citation") if isinstance(m.get("citation"), dict) else {}
-        conf = citation.get("confidence") if isinstance(citation.get("confidence"), dict) else {}
-        g = conf.get("groundedness")
+        g = read_citation(m)[3]
         doc["fields"][path] = {"value": value, "page": regions[0]["page"] if regions else None,
                                "regions": regions, "groundedness": g if is_score(g) else None,
                                "flag": reason}
@@ -336,6 +372,9 @@ def build_document_report(segment, classification, extraction, min_groundedness,
             doc["fields"][path] = {"value": None, "page": None, "regions": [],
                                    "groundedness": None, "flag": "not returned by extraction"}
             flag(path, "not returned by extraction")
+    if not any(f["value"] not in (None, "") for f in doc["fields"].values()):
+        doc["status"] = "no_data"
+        flag("(all fields)", "extraction returned no values", start)
     return doc
 
 
@@ -435,16 +474,16 @@ def reconcile(documents):
                              [p for d in named for _, p in doc_names(d)]))
     else:
         ref = named[0]
-        ref_tokens, ref_page = doc_names(ref)[0]
         for other in named[1:]:
-            outcomes = [(compare_names(ref_tokens, t), p) for t, p in doc_names(other)]
+            outcomes = [(compare_names(rt, t), rp, p)
+                        for rt, rp in doc_names(ref) for t, p in doc_names(other)]
             best = min(outcomes, key=lambda o: ["match", "partial", "differs"].index(o[0]))
             detail = {"match": "same name", "partial": "one name has extra words, such as a "
                       "middle name; check it's the same person",
                       "differs": "names differ; check whether this is a co-borrower or a "
                       "formatting difference"}[best[0]]
             checks.append(result(f"borrower name: {ref['type']} vs {other['type']}", best[0],
-                                 detail, [ref_page, best[1]]))
+                                 detail, [best[1], best[2]]))
 
     by_type = {}
     for d in documents:
@@ -471,19 +510,23 @@ def reconcile(documents):
         for bank in covering:
             deposits = payroll_deposits(bank)
             same = [(d, p) for a, d, p in deposits if money_equal(a, net)]
-            near = [(abs((d - pay_date).days), p) for d, p in same if d]
-            near = [(n, p) for n, p in near if n <= DEPOSIT_WINDOW_DAYS]
+            dated = [(abs((d - pay_date).days), p) for d, p in same if d]
+            near = [(n, p) for n, p in dated if n <= DEPOSIT_WINDOW_DAYS]
             if not deposits:
                 checks.append(result(name, "cannot_check",
                                      "no payroll deposits extracted from the bank statement", pages))
             elif near:
-                days, page = min(near)
+                days, page = min(near, key=lambda x: x[0])
                 when = "on the pay date" if days == 0 else f"{days} day(s) from the pay date"
                 checks.append(result(name, "match", f"a payroll deposit has the net pay amount, "
                                      f"posted {when}", pages + [page]))
-            elif same:
+            elif dated:
                 checks.append(result(name, "differs", "a deposit has the net pay amount but posted "
                                      f"more than {DEPOSIT_WINDOW_DAYS} days from the pay date",
+                                     pages + [p for _, p in dated]))
+            elif same:
+                checks.append(result(name, "cannot_check", "a deposit has the net pay amount, but "
+                                     "its date is missing or unreadable",
                                      pages + [p for _, p in same]))
             else:
                 checks.append(result(name, "differs", "no payroll deposit has the net pay amount; "
@@ -506,12 +549,19 @@ def reconcile(documents):
     return checks
 
 
-def is_incomplete(report) -> bool:
+def incomplete_reasons(report) -> list[str]:
+    """Why the review didn't complete, from the recorded outcomes (not from message text)."""
+    reasons = []
+    if not report.get("split_ok", True):
+        reasons.append("the split failed or was malformed, so the document boundaries are a guess")
     docs = report["documents"]
-    failed = [d for d in docs if any(r["field"] in ("(document)", "(all fields)")
-                                     and "failed" in r["reason"] for r in d["review"])]
-    split_failed = any("split failed" in p for p in report.get("split_problems", []))
-    return split_failed or not docs or len(failed) == len(docs)
+    if not any(d.get("status") == "extracted" for d in docs):
+        reasons.append("no document returned extracted values")
+    return reasons
+
+
+def is_incomplete(report) -> bool:
+    return bool(incomplete_reasons(report))
 
 
 def summarize(report, show_values=False) -> str:
@@ -522,13 +572,20 @@ def summarize(report, show_values=False) -> str:
     diffs = [c for c in report.get("cross_checks", []) if c["result"] in ("differs", "partial")]
     lines = []
     if report.get("incomplete"):
-        lines.append("REVIEW INCOMPLETE: the split failed or no document could be processed. "
-                     "Don't treat this as a review result.")
+        why = "; ".join(report.get("incomplete_reasons") or incomplete_reasons(report))
+        lines.append(f"REVIEW INCOMPLETE: {why}. Don't treat this as a review result.")
     lines.append(f"{report['file']} ({report['source']}): {len(docs)} document(s), "
                  f"{sum(len(d['fields']) for d in docs)} field(s), {flags} to check by hand, "
                  f"{len(diffs)} cross-document difference(s).")
+    billed = []
     if report.get("cost_usd") is not None:
-        lines.append(f"Billed: ${report['cost_usd']:.4f}")
+        billed.append(f"${report['cost_usd']:.4f}")
+    if report.get("cost_credits") is not None:
+        billed.append(f"{report['cost_credits']:g} credits")
+    if report.get("cost_unreported_calls"):
+        billed.append(f"cost not reported for {report['cost_unreported_calls']} call(s)")
+    if billed:
+        lines.append("Billed: " + ", ".join(billed))
     for p in report.get("split_problems", []):
         lines.append(f"! split: {safe_text(p, 200)}")
     for d in docs:
@@ -701,11 +758,17 @@ class LiveApi:
 
     def __init__(self, client, key, save_dir=None, overwrite=False):
         self.client, self.key, self.save_dir, self.overwrite = client, key, save_dir, overwrite
-        self.cost = 0.0
+        self.cost = {"usd": None, "credits": None}
+        self.unreported = 0  # responses that reported no cost
 
     def __call__(self, endpoint, name, pdf_bytes, instructions):
         body = call(self.client, self.key, endpoint, name, pdf_bytes, instructions)
-        self.cost += usage_cost(body)
+        cost = usage_cost(body)
+        if cost is None:
+            self.unreported += 1
+        else:
+            amount, unit = cost
+            self.cost[unit] = (self.cost[unit] or 0.0) + amount
         if self.save_dir:
             saved = {k: v for k, v in body.items() if k not in ("usage", "requestId")}
             write_private(Path(self.save_dir) / f"{endpoint}-{Path(name).stem}.json",
@@ -773,6 +836,24 @@ def check_manifest(directory: Path, inp: Path, pages: int):
     return None
 
 
+def check_response_dir(directory: Path, inp: Path, pages: int) -> None:
+    """Raises ValueError when the folder already holds saved responses that aren't tied to this
+    PDF. Response names depend only on the file name and page ranges, so a reused folder could
+    put one borrower's response into another borrower's report when a download is missed."""
+    if not directory.is_dir():
+        return
+    if not any(p.suffix == ".json" and p.name.startswith(("split-", "classify-", "extract-"))
+               for p in directory.iterdir()):
+        return
+    try:
+        if check_manifest(directory, inp, pages) is None:
+            return  # the same PDF: running it again is safe
+    except ValueError:
+        pass
+    raise ValueError(f"{directory} already holds saved responses for another PDF, or responses "
+                     "not tied to any PDF. Use a new, empty folder for each loan file.")
+
+
 def segment_bytes(reader, start, end) -> bytes:
     from pypdf import PdfWriter
 
@@ -786,7 +867,7 @@ def segment_bytes(reader, start, end) -> bytes:
 
 def run_pipeline(inp, reader, pages, args, fetch):
     """Split, classify, and extract through `fetch`, then build each document's report.
-    Returns (documents, split_problems). Raises ApiError(unreachable) when the first call can't
+    Returns (documents, split_problems, split_ok). Raises ApiError(unreachable) when the first call can't
     reach the API."""
     documents, split_problems = [], []
     try:
@@ -799,6 +880,7 @@ def run_pipeline(inp, reader, pages, args, fetch):
         raw_segments, split_problems = None, [f"split failed ({e})"]
     segments, problems = validate_segments(raw_segments, pages)
     split_problems += problems
+    split_ok = not segments[0].get("fallback")
     for seg in segments:
         name = f"{inp.stem}-p{seg['startPage']}-{seg['endPage']}.pdf"
         classification = extraction = error = None
@@ -824,7 +906,7 @@ def run_pipeline(inp, reader, pages, args, fetch):
             doc = build_document_report(seg, None, None, args.min_groundedness,
                                         error=f"unexpected response shape ({type(e).__name__})")
         documents.append(doc)
-    return documents, split_problems
+    return documents, split_problems, split_ok
 
 
 # --------------------------------------------------------------------------------------------
@@ -917,6 +999,11 @@ def main() -> None:
     if args.init_responses:
         cost_gate(pages, args)
         d = Path(args.init_responses)
+        try:
+            check_response_dir(d, inp, pages)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(EXIT_ERROR)
         d.mkdir(mode=0o700, parents=True, exist_ok=True)
         write_private(d / MANIFEST, (json.dumps(make_manifest(inp, pages, args.mode), indent=1)
                                      + "\n").encode(), overwrite=True)
@@ -938,6 +1025,7 @@ def main() -> None:
     try:
         check_output_path(out, inp, args.overwrite)
         if args.save_responses:
+            check_response_dir(Path(args.save_responses), inp, pages)
             Path(args.save_responses).mkdir(mode=0o700, parents=True, exist_ok=True)
     except (ValueError, OSError) as e:
         print(f"Error: {e}", file=sys.stderr)
@@ -951,8 +1039,9 @@ def main() -> None:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(EXIT_ERROR)
         fetch = SavedResponses(Path(args.from_responses))
-        documents, split_problems = run_pipeline(inp, reader, pages, args, fetch)
-        cost = None
+        documents, split_problems, split_ok = run_pipeline(inp, reader, pages, args, fetch)
+        cost = {"usd": None, "credits": None}
+        unreported = None
     else:
         key = require_key()
         cost_gate(pages, args)
@@ -961,7 +1050,7 @@ def main() -> None:
         with httpx.Client(timeout=300, follow_redirects=False) as client:
             fetch = LiveApi(client, key, args.save_responses, args.overwrite)
             try:
-                documents, split_problems = run_pipeline(inp, reader, pages, args, fetch)
+                documents, split_problems, split_ok = run_pipeline(inp, reader, pages, args, fetch)
             except ApiError as e:
                 print(f"Error: {e}\napi.nutrient.io isn't reachable from this environment. If the "
                       "Nutrient connector is available, use the connector path in SKILL.md "
@@ -971,19 +1060,23 @@ def main() -> None:
                 write_private(Path(args.save_responses) / MANIFEST,
                               (json.dumps(make_manifest(inp, pages, args.mode), indent=1)
                                + "\n").encode(), overwrite=True)
-        cost = round(fetch.cost, 6)
+        cost = {u: None if v is None else round(v, 6) for u, v in fetch.cost.items()}
+        unreported = fetch.unreported
 
     if manifest_warning:
         split_problems.insert(0, manifest_warning)
     report = {"report_version": REPORT_VERSION, "file": inp.name, "pages": pages,
               "source": "saved responses" if args.from_responses else "live API",
-              "mode": args.mode, "min_groundedness": args.min_groundedness, "cost_usd": cost,
-              "split_problems": split_problems, "documents": documents,
+              "mode": args.mode, "min_groundedness": args.min_groundedness,
+              "cost_usd": cost["usd"], "cost_credits": cost["credits"],
+              "cost_unreported_calls": unreported,
+              "split_ok": split_ok, "split_problems": split_problems, "documents": documents,
               "cross_checks": reconcile(documents),
               "note": "Document review support only. No flag doesn't mean verified. A difference "
                       "is a prompt to look, not a fraud or credit signal. Not a lending, "
                       "eligibility, income, employment, deposit, or authenticity decision."}
-    report["incomplete"] = is_incomplete(report)
+    report["incomplete_reasons"] = incomplete_reasons(report)
+    report["incomplete"] = bool(report["incomplete_reasons"])
     write_private(out, json.dumps(report, indent=2).encode("utf-8"), args.overwrite)
     print(f"Wrote {out}")
     print(summarize(report, args.show_values))

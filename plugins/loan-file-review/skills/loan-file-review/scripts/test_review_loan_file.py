@@ -118,6 +118,34 @@ def test_bad_citations_are_flagged():
         assert doc_for(1, ext)["fields"]["net_pay_current"]["flag"] == "no source location"
 
 
+def test_approximate_match_keeps_its_location():
+    doc = doc_for(1)
+    rate = doc["fields"]["earnings[0].rate"]
+    assert rate["flag"].startswith("approximate match") and rate["page"] == 1 and rate["regions"]
+    assert not any(r["reason"] == "no source location" and r["page"]
+                   for d in full_run_documents() for r in d["review"])
+
+
+def test_flat_citation_format_from_the_public_guide():
+    """The shape in /guides/dws-data-extraction/extract/citations-and-confidence/."""
+    ext = copy.deepcopy(fx("extract-loan-file-p1-1.json"))
+    box = {"x": 878, "y": 268, "width": 82, "height": 25}
+    flat = {k: {"bbox": box, "match": "id_match", "confidence": 0.93, "pageIndex": 0,
+                "pageNumber": 1, "source_bboxes": [{"bbox": box, "block_id": "c5",
+                                                    "pageIndex": 0, "pageNumber": 1}]}
+            for k in ext["output"]["data"] if not isinstance(ext["output"]["data"][k], list)}
+    flat["net_pay_current"]["match"] = "fuzzy_match"
+    flat["employee_name"] = {"match": "not_found", "pageNumber": 1}
+    flat["pay_date"] = {"match": "id_match", "pageNumber": 1, "bbox": box}  # no source_bboxes
+    ext["output"]["metadata"] = flat
+    fields = doc_for(1, ext)["fields"]
+    assert fields["gross_pay_current"]["flag"] is None
+    assert fields["gross_pay_current"]["regions"] == [{"page": 1, "bbox": box}]
+    assert fields["net_pay_current"]["flag"].startswith("approximate match")
+    assert fields["employee_name"]["flag"] == "no source location"
+    assert fields["pay_date"]["flag"] is None and fields["pay_date"]["page"] == 1
+
+
 def test_invalid_groundedness_is_flagged_not_trusted():
     for bad in (float("nan"), True, "0.99", None, 1.5):
         ext = copy.deepcopy(fx("extract-loan-file-p1-1.json"))
@@ -191,6 +219,8 @@ def test_names_ignore_initials_order_and_accept_joint_holders():
     joint = synthetic("bank_statement", {"account_holders[0]": "Sam Other",
                                          "account_holders[1]": "Jordan Example"}, (2, 2))
     assert checks_for(stub, joint)["borrower name: pay_stub vs bank_statement"]["result"] == "match"
+    # The bank statement first: the second holder is still compared.
+    assert checks_for(joint, stub)["borrower name: bank_statement vs pay_stub"]["result"] == "match"
 
 
 def deposit_case(amount, date, period=("10/01/2026", "10/31/2026")):
@@ -210,6 +240,21 @@ def test_deposit_window_split_deposits_and_coverage():
     split = deposit_case(2500.00, "2026-10-20")
     assert split["result"] == "differs" and "split deposits" in split["detail"]
     assert deposit_case(2939.41, "2026-11-20", ("11/01/2026", "11/30/2026"))["result"] == "cannot_check"
+    for unknown in (None, "", "sometime in October"):
+        check = deposit_case(2939.41, unknown)
+        assert check["result"] == "cannot_check" and "date" in check["detail"], unknown
+
+
+def test_deposit_tie_with_a_missing_page_does_not_abort():
+    stub = synthetic("pay_stub", {"net_pay_current": 100.0, "pay_date": "10/20/2026"})
+    bank = synthetic("bank_statement", {"statement_period_start": "10/01/2026",
+                                        "statement_period_end": "10/31/2026",
+                                        "payroll_deposits[0].date": "10/19/2026",
+                                        "payroll_deposits[0].amount": 100.0,
+                                        "payroll_deposits[1].date": "10/21/2026",
+                                        "payroll_deposits[1].amount": 100.0}, (2, 2))
+    bank["fields"]["payroll_deposits[0].amount"]["page"] = None
+    assert checks_for(stub, bank)["pay stub net pay vs payroll deposit"]["result"] == "match"
 
 
 def test_balance_arithmetic_differs_and_cannot_check():
@@ -257,9 +302,20 @@ def test_api_error_summary_never_echoes_body_or_odd_codes():
 
 
 def test_usage_cost():
-    assert R.usage_cost({"usage": {"global": {"cost": "0.0125"}}}) == 0.0125
-    assert R.usage_cost({"usage": {"global_usd": {"cost": "1"}}}) == 1.0
-    assert R.usage_cost({}) == 0.0 and R.usage_cost({"usage": {"global": {"cost": "x"}}}) == 0.0
+    assert R.usage_cost({"usage": {"global": {"cost": "0.0125"}}}) == (0.0125, "usd")
+    assert R.usage_cost({"usage": {"global_usd": {"cost": "0", "currency": "USD"}}}) == (0.0, "usd")
+    assert R.usage_cost({"usage": {"data_extraction_credits": {"cost": "3", "remainingCredits": "97"}}}) \
+        == (3.0, "credits")
+    for body in ({}, {"usage": {}}, {"usage": {"global": {"cost": "x"}}}, {"usage": {"global_usd": {}}}):
+        assert R.usage_cost(body) is None, body
+
+
+def test_summary_tells_unreported_cost_from_a_zero_charge():
+    base = report_for(full_run_documents())
+    assert "Billed: $0.0000" in R.summarize(dict(base, cost_usd=0.0))
+    assert "Billed: 3 credits" in R.summarize(dict(base, cost_usd=None, cost_credits=3.0))
+    out = R.summarize(dict(base, cost_usd=None, cost_unreported_calls=2))
+    assert "cost not reported for 2 call(s)" in out and "$0" not in out
 
 
 # --- HTTP layer -------------------------------------------------------------------------------
@@ -478,6 +534,100 @@ def test_cli_from_responses_manifest_and_failures():
         empty.mkdir()
         r = _run(["--input", str(FIX / "loan-file.pdf"), "--from-responses", str(empty), "--out", tmp_out()])
         assert r.returncode == 3 and "REVIEW INCOMPLETE" in r.stdout
+
+
+def _other_borrower_pdf(directory):
+    """A different PDF with the same file name and page count as the fixture."""
+    from pypdf import PdfReader, PdfWriter
+
+    w = PdfWriter()
+    w.append(PdfReader(str(FIX / "loan-file.pdf")))
+    w.add_metadata({"/Title": "Another borrower"})
+    path = Path(directory) / "loan-file.pdf"
+    with open(path, "wb") as f:
+        w.write(f)
+    assert R.file_sha256(path) != R.file_sha256(FIX / "loan-file.pdf")
+    return path
+
+
+def test_cli_response_folder_is_never_reused_for_another_pdf():
+    with tempfile.TemporaryDirectory() as d:
+        first = Path(d) / "first"
+        assert _run(["--input", str(FIX / "loan-file.pdf"), "--init-responses", str(first)]).returncode == 0
+        for p in FIX.glob("*-loan-file*.json"):
+            shutil.copy(p, first)  # the first borrower's downloaded responses
+        manifest = (first / "manifest.json").read_text()
+        other = _other_borrower_pdf(Path(d))
+        r = _run(["--input", str(other), "--init-responses", str(first)])
+        assert r.returncode == 1 and "new, empty folder" in r.stderr
+        assert (first / "manifest.json").read_text() == manifest
+        r = _run(["--input", str(other), "--save-responses", str(first), "--out", tmp_out()],
+                 {"NUTRIENT_EXTRACT_API_KEY": "k"})
+        assert r.returncode == 1 and "new, empty folder" in r.stderr
+        (first / "manifest.json").unlink()  # responses no longer tied to any PDF
+        assert _run(["--input", str(other), "--init-responses", str(first)]).returncode == 1
+        # The same PDF can run again in its own folder.
+        second = Path(d) / "second"
+        assert _run(["--input", str(other), "--init-responses", str(second)]).returncode == 0
+        assert _run(["--input", str(other), "--init-responses", str(second)]).returncode == 0
+        # The second borrower's run misses one download: nothing from the first borrower appears.
+        for p in FIX.glob("*-loan-file*.json"):
+            if p.name != "extract-loan-file-p1-1.json":
+                shutil.copy(p, second)
+        out = tmp_out()
+        r = _run(["--input", str(other), "--from-responses", str(second), "--out", out])
+        assert r.returncode == 0, r.stderr
+        doc = json.loads(Path(out).read_text())["documents"][0]
+        assert doc["fields"] == {} and doc["status"] == "failed"
+        assert "no saved response" in doc["review"][-1]["reason"]
+
+
+def test_document_status_records_each_outcome():
+    assert doc_for(1)["status"] == "extracted"
+    assert R.build_document_report(seg(1), None, None, 0.9, error="x")["status"] == "failed"
+    assert R.build_document_report(seg(1), {"label": "pay_stub", "score": 0.1}, None,
+                                   0.9)["status"] == "type_unclear"
+    assert R.build_document_report(seg(1), {"label": "other", "score": 0.9}, None,
+                                   0.9)["status"] == "no_schema"
+    assert doc_for(1, {"output": {"data": {}}})["status"] == "no_data"
+    ext = copy.deepcopy(fx("extract-loan-file-p1-1.json"))
+    ext["output"]["data"] = {k: None for k in ext["output"]["data"]}
+    doc = doc_for(1, ext)
+    assert doc["status"] == "no_data" and doc["review"][-1]["field"] == "(all fields)"
+
+
+def test_cli_malformed_split_and_all_empty_runs_are_incomplete():
+    with tempfile.TemporaryDirectory() as d:
+        # A split with overlapping segments: the whole-file fallback extracts fine, but the
+        # boundaries are a guess, so the run must not report success.
+        bad_split = Path(d) / "bad-split"
+        shutil.copytree(FIX, bad_split)
+        (bad_split / "split-loan-file.json").write_text(json.dumps({"output": {"segments": [
+            {"startPage": 1, "endPage": 2, "boundaryConfidence": 0.99},
+            {"startPage": 2, "endPage": 3, "boundaryConfidence": 0.99}]}}))
+        shutil.copy(FIX / "classify-loan-file-p1-1.json", bad_split / "classify-loan-file-p1-3.json")
+        shutil.copy(FIX / "extract-loan-file-p1-1.json", bad_split / "extract-loan-file-p1-3.json")
+        out = tmp_out()
+        r = _run(["--input", str(FIX / "loan-file.pdf"), "--from-responses", str(bad_split), "--out", out])
+        report = json.loads(Path(out).read_text())
+        assert r.returncode == 3 and "REVIEW INCOMPLETE" in r.stdout, r.stdout
+        assert report["incomplete"] and report["split_ok"] is False
+        assert report["documents"][0]["status"] == "extracted"
+        assert any("split" in x for x in report["incomplete_reasons"])
+        # Every extraction comes back empty.
+        empty = Path(d) / "empty"
+        shutil.copytree(FIX, empty)
+        for page in (1, 2, 3):
+            p = empty / f"extract-loan-file-p{page}-{page}.json"
+            body = json.loads(p.read_text())
+            body["output"]["data"] = {} if page == 1 else {k: None for k in body["output"]["data"]}
+            p.write_text(json.dumps(body))
+        out = tmp_out()
+        r = _run(["--input", str(FIX / "loan-file.pdf"), "--from-responses", str(empty), "--out", out])
+        report = json.loads(Path(out).read_text())
+        assert r.returncode == 3 and report["incomplete"] and report["split_ok"] is True
+        assert report["incomplete_reasons"] == ["no document returned extracted values"]
+        assert "no document returned extracted values" in r.stdout
 
 
 # --- SKILL.md ---------------------------------------------------------------------------------
