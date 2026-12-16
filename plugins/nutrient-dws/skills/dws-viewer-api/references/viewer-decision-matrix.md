@@ -1,75 +1,87 @@
-# DWS Viewer API — product decision matrix & routing
+# Which Viewer setup fits this document?
 
-This is the **single source of truth** for disambiguating the three Nutrient products that show
-documents in a browser. SKILL.md carries a short inline routing table so an agent can disambiguate
-without opening a second file; the `AGENTS.md` bullet and the `README.md` row are one-line pointers.
-This file is the fuller, authoritative version — when positioning shifts, change it here first, then
-reconcile SKILL.md's summary table to match.
+Decide from the application's current authorization and storage, not its framework. The same
+`@nutrient-sdk/viewer` package can display a file in several ways. Hosting the SDK assets
+yourself doesn't tell you who authorizes a load or stores the document.
 
-## The three products
+## Product and document source
 
-| Dimension | DWS Viewer API (this skill) | Nutrient Web SDK (`nutrient-web-sdk`) | Document Engine (`nutrient-document-engine`) |
-|---|---|---|---|
-| Infrastructure hosting | Nutrient cloud | Developer (browser WASM) | Developer's server |
-| Document storage | Nutrient cloud or app-provided | Developer's server / CDN | Developer's database |
-| Real-time collaboration | Built in | Via Document Engine only | Yes (self-hosted) |
-| Offline / air-gap | No | Yes (standalone WASM mode) | Partial |
-| Auth model | API key (server) + session JWT (browser) | License key (client) | Custom (server-managed) |
-| Pricing model | Session quota + storage limits | SDK license | Server license |
-| Setup time | Minutes (3 API calls) | Hours (WASM bundle + CDN config) | Days (server deploy + DB) |
-| When to use | Cloud-first; no server infra; collab fast | Full control; offline capable; existing server | Self-hosted persistence; custom auth; regulatory |
-
-## Routing rules
-
-- **DWS Viewer API (this skill)** — the user wants a cloud-backed viewer fast, does **not** want to
-  run servers, needs annotation persistence or real-time collaboration out of the box, or is
-  prototyping a cloud document workflow. Signals: "no server infra", "cloud viewer", "mint a viewer
-  session", "session JWT/token to the browser", `POST /viewer/sessions`, `POST /viewer/documents`.
-- **`nutrient-web-sdk`** — self-hosted WASM viewer the developer hosts and keys themselves. Signals:
-  `@nutrient-sdk/viewer`, `NutrientViewer.load()` **without** a DWS `session:`, license key, offline
-  capability, React/Vue/Angular/Next.js embed wiring, "standalone WASM mode". The client embed of a
-  DWS Viewer session JWT also uses `NutrientViewer.load({ session })` — but the **server-side** work
-  (upload + session mint) is this skill; the **framework embed recipe** is `nutrient-web-sdk`.
-- **`nutrient-document-engine`** — self-hosted backend for annotation persistence, team
-  collaboration with custom auth, or data-residency / regulatory constraints requiring you to own
-  the server and database.
-
-## Confirmed API contract (delete/teardown gate — U6, probed live 2026-06-23)
-
-The document delete/teardown contract was resolved as a blocking gate before any live upload smoke.
-**Result: delete is confirmed.** v1 ships in delete-confirmed mode with required, verified teardown
-of every uploaded document.
-
-| Operation | Endpoint | Notes |
+| Requirement or existing configuration | Route | What to preserve |
 |---|---|---|
-| Upload | `POST https://api.nutrient.io/viewer/documents` | Binary body (`Content-Type: application/octet-stream`) preferred; multipart `file` field also works. Response: `{"data": {"document_id", "title", "createdAt", "sourcePdfSha256", ...}}`. |
-| List | `GET https://api.nutrient.io/viewer/documents` | `{"data": [{"id", "title", "created_at"}], "next_cursor", "prev_cursor", "document_count"}`. **List item key is `id`, not `document_id`.** |
-| Delete | `DELETE https://api.nutrient.io/viewer/documents/{id}` | `200 "OK"` (plain text). **Hard and synchronous.** |
-| Session | `POST https://api.nutrient.io/viewer/sessions` | Body `{allowed_documents: [{document_id, permissions}], exp}` (DWS-managed) or `{}` (app-provided). Response: `201 {"jwt": "<3-segment token>"}`. |
+| DWS preview of a local file, Blob, authorized URL or bytes the browser already receives | **App-provided DWS**: `session` + `document` | Existing file delivery and access controls. No DWS document ID, storage or automatic managed persistence. |
+| Static site using DWS for app-provided documents | **App-provided DWS** with an origin-restricted publishable key as `session` | No secret-key minting in the browser. A backend is still needed if the app must gate session issuance per user. |
+| DWS document ID, managed streaming or persistent shared annotations | **Managed DWS**: document-bound `session`, no `document` | Resolve the ID from the authorized app record. Upload only if a new managed copy is actually requested and approved. |
+| Standalone Web SDK license, trial or offline startup without a DWS session | `nutrient-web-sdk` | Standalone `document` and licensing. Don't add a DWS route to fix a license issue. |
+| Self-hosted document service, server persistence or `documentId` + `authPayload.jwt` | `nutrient-document-engine` | Existing server, database and authentication. Don't substitute a DWS session JWT. |
 
-### Teardown verification — what is and isn't a liveness signal
+“Add annotations” alone doesn't specify persistence. Check whether edits should stay in the app,
+be exported or be shared through managed storage. Ask before changing that decision. Basic preview
+doesn't require write, download, forms or signing permissions. For deployment constraints see
+[loading setups](https://www.nutrient.io/guides/dws-viewer/developer-guides/choose-the-right-document-opening-and-loading-setup.md)
+and [deployment options](https://www.nutrient.io/guides/dws-viewer/developer-guides/deployment-options.md).
 
-- **Authoritative:** a document's **absence from `GET /viewer/documents`** (no list item whose `id`
-  equals the `document_id`). Corroborated by a re-`DELETE` returning `404 "Document not found"`.
-- **NOT a signal — `GET /viewer/documents/{id}`:** returns `404` **unconditionally**, even for a
-  live document (there is no GET-by-id read route). Using GET-by-id → 404 as a delete check
-  false-passes every teardown. Do not use it. *(This corrects the assumption in the original plan,
-  which proposed verifying deletion by a direct GET → 404.)*
-- **NOT a signal — session mint:** `POST /viewer/sessions` mints a JWT for an already-deleted
-  `document_id` without existence-checking, so a successful session does not prove the document
-  exists.
+## Credentials are not interchangeable
 
-### Quota (free tier)
+| Credential | Where it belongs | Purpose |
+|---|---|---|
+| Viewer-enabled secret live API key | Trusted backend or CLI only | Bearer authentication to `https://api.nutrient.io/viewer/*`. Prefer scoped access. |
+| Browser session JWT from `POST /viewer/sessions` | Minted on the backend, held briefly in browser memory | Pass the raw `jwt` string as Web SDK `session`. Do not sign one yourself. |
+| API access JWT from `POST /viewer/tokens` | Backend services only | Scoped API calls, **not** a browser session. |
+| Viewer publishable key | Browser, app-provided documents only | Use as `session`. Restrict **Allowed origins** before use. It lasts until deleted, not one hour. |
 
-100 documents / 500 MiB storage / 100 uploads per month; 1,000 sessions per month. Every uploaded
-document draws down storage/upload quota and carries data-retention exposure — tear it down when
-done. Sessions are minted even in app-provided mode, and each consumes session quota; rate-limit
-per-commit CI smoke runs.
+The CLI's dedicated variable and explicit global-key fallback are helper policy, not requirements
+on application environment names. A [live key](https://www.nutrient.io/guides/dws-viewer/developer-guides/backend-authentication.md)
+can cover several enabled products. Confirm Viewer access and the intended tenant separately.
 
-## Official docs
+An unrestricted publishable key can be used on other sites at the account's expense. `*.example.com`
+doesn't include `example.com` itself. Don't weaken restrictions for development. Allowed origins
+are a publishable-key setting, not a session claim, user authentication or file authorization.
 
-- DWS Viewer API overview: <https://www.nutrient.io/api/viewer-api/>
-- Guides (llms.txt): <https://www.nutrient.io/guides/dws-viewer/llms.txt>
-- Web SDK: <https://www.nutrient.io/guides/web/llms.txt>
-- Document Engine: <https://www.nutrient.io/guides/document-engine/>
-- Cross-product index: <https://www.nutrient.io/llms.txt>
+## Lifetime, connectivity and usage
+
+- **All DWS loads** need online authorization. Issuing a token and rejected authorizations don't
+  count as viewer sessions. Each authorized load counts, even if the PDF later fails to open.
+  Another tab, reopen or document switch is another load; moving pages in one instance isn't.
+- **App-provided:** Authorization sends the credential, not PDF bytes, to DWS. After load, an
+  open document can remain usable offline and after token expiry. Unfinished URL downloads and
+  features using other services still need network access. No `setSession()` on this path.
+- **Managed:** DWS serves the document and rechecks the token while open. Keep connectivity.
+  Each `setSession()` refresh also counts. Use [managed renewal](embed-guide.md#managed-documents)
+  only when necessary. Upload, storage and document-count limits are separate from loads.
+- **JWT expiry:** One hour by default. Direct API `exp` is absolute Unix seconds; more than
+  24 hours ahead returns HTTP 400. The managed CLI takes relative seconds and clamps oversized
+  values. App-provided CLI calls always send `{}`. Individual session tokens cannot be revoked;
+  don't promise that deleting a document or rotating a backend key invalidates an issued JWT.
+
+Sources: [app-provided loading](https://www.nutrient.io/guides/dws-viewer/developer-guides/open-client-provided-documents.md),
+[session generation](https://www.nutrient.io/guides/dws-viewer/developer-guides/generate-a-session-token.md),
+[pricing](https://www.nutrient.io/guides/dws-viewer/pricing.md).
+
+## Managed document cleanup
+
+An upload returns `data.document_id`. Keep the ID with its tenant, owner, app record and retention
+policy. Closing a viewer only unloads browser state. Distinguish three cases:
+
+1. A failed `upload-and-session` attempts rollback of its own new upload. Record any reported
+   orphan. If upload outcome is uncertain, reconcile before retrying; don't delete by title or age.
+2. For a disposable test, agree on cleanup before uploading. Delete only the specific approved
+   IDs. Do not treat production or user-owned files as test artifacts.
+3. For durable records, follow the application's retention and deletion workflow. A delete also
+   removes annotations and can remove underlying files and attachments no longer referenced.
+   Backups may remain; API deletion is not proof of zero retention.
+
+The [delete operation](https://www.nutrient.io/api/reference/viewer/public/#tag/Documents/operation/delete-document)
+is `DELETE /viewer/documents/{id}` with the ID encoded as one path segment. A 200 response may
+be plain text. Report API acceptance separately from verification:
+
+- If authorized to list documents, call `GET /viewer/documents` in the same Viewer application
+  without filters. Check success, a valid `data` array and each item's **`id`**, not `document_id`.
+  Don't log the listing. Follow each `next_cursor` via the `cursor` query parameter until the end.
+- If the ID appears, absence wasn't established. If access fails, a page is malformed, a cursor
+  repeats or pagination is incomplete, report verification as inconclusive, not success.
+- Only a complete valid listing without the ID supports a claim of absence. A direct GET-by-ID
+  has returned 404 even for live documents; a session has also been minted for a deleted ID.
+  Neither is an existence check. Don't issue another delete as a probe.
+
+See the [list operation](https://www.nutrient.io/api/reference/viewer/public/#tag/Documents/operation/list-documents)
+and [Viewer privacy guidance](https://www.nutrient.io/guides/dws-viewer/privacy.md).

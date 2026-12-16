@@ -1,100 +1,60 @@
-# Extraction and OCR
+# Searchable PDFs, text, tables and key-value pairs
 
-Use these patterns when the goal is to pull machine-readable data from PDFs or scans.
+Choose by the requested result. A PDF with a text layer, extracted page data and schema-defined
+business fields are different outputs. Use [Build transport](request-basics.md#build-transport)
+for the instructions below, or the [isolated launcher](../SKILL.md#run-a-one-shot-task) for the
+listed helpers.
 
-## Extract plain text
+| Result | Route | Check |
+| --- | --- | --- |
+| Searchable scan or photo | `ocr.py --languages english` or a Build `ocr` action | Open the PDF and select or search known text on the scanned pages. |
+| Page text, optionally a plain text file | `extract-text.py --out "$JSON_OUT" --plain-out "$TEXT_OUT"` | Check `pages[].plainText`, reading order and representative characters. The plain file joins nonempty pages, not all page positions. |
+| Table data | `extract-table.py` or `json-content` with `tables: true` | Check headers, rows, merged cells and numeric values. An Office conversion is not equivalent. |
+| Detected key-value pairs | `extract-key-value-pairs.py` or `json-content` with `keyValuePairs: true` | Check expected keys and values against the source, not a guaranteed custom schema. |
+| Named fields with citations, spatial parsing, document Markdown for ingestion, classification or boundary detection | `document-extraction-api` | Use that product's schema, modes and evidence, not Build options. |
 
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document.pdf=@document.pdf \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"output":{"type":"text"}}' \
-  -o extracted.txt
-```
+## OCR to PDF
 
-## Extract tables
-
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document.pdf=@document.pdf \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"extraction","strategy":"tables"}],"output":{"type":"xlsx"}}' \
-  -o tables.xlsx
-```
-
-Common structured outputs: `xlsx`, `json`, `xml`, `csv`
-
-## Extract key-value pairs
-
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F document.pdf=@document.pdf \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"extraction","strategy":"key-values"}],"output":{"type":"json"}}' \
-  -o pairs.json
-```
-
-## Basic OCR
-
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F scanned.pdf=@scanned.pdf \
-  -F 'instructions={"parts":[{"file":"scanned.pdf"}],"actions":[{"type":"ocr","language":"english"}]}' \
-  -o searchable.pdf
-```
-
-## Multi-language OCR
+Inspect text coverage and orientation first. Don't OCR a born-digital document by default.
+Text on the first page doesn't establish that later scans are readable. Correct rotation first;
+for mixed packets, scope OCR to the relevant parts. Here only the scan is OCR'd:
 
 ```json
-{
-  "parts": [{ "file": "scanned.pdf" }],
-  "actions": [{ "type": "ocr", "language": ["english", "german", "french"] }]
-}
+{"parts":[{"file":"cover"},{"file":"scan","actions":[{"type":"ocr","language":["english","german"]}]}]}
 ```
 
-## OCR on images
+For a wholly scanned document, a top-level action applies after assembly:
 
-```bash
-curl -X POST https://api.nutrient.io/build \
-  -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F scan.jpg=@scan.jpg \
-  -F 'instructions={"parts":[{"file":"scan.jpg"}],"actions":[{"type":"ocr","language":"english"}]}' \
-  -o searchable.pdf
+```json
+{"parts":[{"file":"scan"}],"actions":[{"type":"ocr","language":"english"}]}
 ```
 
-## OCR languages
+Use the document's languages, e.g. CLI `--languages english,german` versus a JSON array.
+Check `OcrLanguage` in the [reference](https://www.nutrient.io/api/reference/public/) for the
+supported names and codes. `skipOcrForSearchableDocuments` is engine-dependent. Inspect faint
+text, numbers, accents and non-Latin characters before accepting the result.
 
-Common OCR languages include:
+## Extract JSON directly
 
-- `english`
-- `german`
-- `french`
-- `spanish`
-- `italian`
-- `portuguese`
-- `dutch`
-- `swedish`
-- `polish`
-- `czech`
-- `turkish`
-- `japanese`
-- `korean`
-- `chinese-simplified`
-- `chinese-traditional`
-- `arabic`
-- `hebrew`
-- `hindi`
-- `russian`
+Select `output.type: "json-content"`. Enable only the requested features explicitly; don't
+invent a `text` output or an `extraction` action. For plain text only:
 
-## OCR and extraction rules
+```json
+{"parts":[{"file":"report"}],"output":{"type":"json-content","plainText":true,"tables":false,"keyValuePairs":false}}
+```
 
-- OCR before extraction when text is image-only, unselectable, or suspiciously sparse.
-- Tables and key-values benefit from cleaner scans and correct page orientation.
-- For multilingual inputs, pass an array of languages rather than guessing a single language.
-- If OCR quality is poor, fix source orientation and scan quality before retrying.
+For tables and detected pairs together, without plain text:
 
-## Official docs
+```json
+{"parts":[{"file":"report"}],"output":{"type":"json-content","plainText":false,"tables":true,"keyValuePairs":true}}
+```
 
-- [Data extraction overview](https://www.nutrient.io/api/data-extraction-api/)
-- [Processor API overview](https://www.nutrient.io/api/processor-api/)
+Use `structuredText` when word, line or paragraph structure is needed. A `language` option
+can guide recognition. Check how the selected output already performs recognition before
+adding a separate OCR request. If the user needs **both** a searchable PDF and extracted data,
+retain the approved PDF and extract from that version as a second operation. Budget both.
+
+The extraction helpers save the JSON response with top-level `pages` and accept `--pages` with
+[Build ranges](pdf-manipulation.md). Validate the data against the expected pages and values.
+An empty result could mean no matching content, poor recognition or the wrong version; inspect
+the source and selected flags before paying to process it again.

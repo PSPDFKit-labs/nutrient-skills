@@ -1,85 +1,48 @@
-# Testing Guide
+# Verify a Processor workflow
 
-## Requirements
+## Local checks without an API call
 
-- Python 3.10+
-- `uv` on `PATH`
-- `NUTRIENT_API_KEY` set
-- **Multi-page PDF input** (3+ pages recommended for comprehensive testing)
+Set `SKILL_DIR` to the absolute directory containing [SKILL.md](../SKILL.md). With Python
+3.10+ and uv, check the installed command and its flags:
 
 ```bash
-export NUTRIENT_API_KEY="nutr_sk_..."
-# NOTE: Use a multi-page PDF (3+ pages required for split.py and delete-pages.py)
-PDF=/path/to/your/input.pdf
-OUT=/tmp/ndp-test
-mkdir -p "$OUT"
+uv run "$SKILL_DIR/scripts/merge.py" --help
 ```
 
-Run commands from repository root.
+Expect `--inputs` and `--out`. Help checks argument parsing, not SDK dispatch. With cached
+dependencies, `uv run --offline` prevents downloads, **not** API calls.
 
-## 1. Smoke tests
-
-All scripts should print help and exit 0:
+To check overwrite protection, use a temporary directory and an empty API key. Expect the
+merge to refuse the existing destination and the final check to print `File unchanged`.
+The inputs are placeholders: the helper checks the destination first.
 
 ```bash
-uv run nutrient-document-processing/scripts/convert.py --help
-uv run nutrient-document-processing/scripts/merge.py --help
-uv run nutrient-document-processing/scripts/split.py --help
-uv run nutrient-document-processing/scripts/ocr.py --help
-uv run nutrient-document-processing/scripts/extract-text.py --help
-uv run nutrient-document-processing/scripts/extract-table.py --help
-uv run nutrient-document-processing/scripts/extract-key-value-pairs.py --help
-uv run nutrient-document-processing/scripts/watermark-text.py --help
-uv run nutrient-document-processing/scripts/redact-ai.py --help
-uv run nutrient-document-processing/scripts/rotate.py --help
-uv run nutrient-document-processing/scripts/sign.py --help
-uv run nutrient-document-processing/scripts/optimize.py --help
-uv run nutrient-document-processing/scripts/password-protect.py --help
-uv run nutrient-document-processing/scripts/add-pages.py --help
-uv run nutrient-document-processing/scripts/delete-pages.py --help
-uv run nutrient-document-processing/scripts/duplicate-pages.py --help
+(
+  WORK=$(mktemp -d) || exit 1
+  trap 'rm -f "$WORK/keep.txt"; rmdir "$WORK"' EXIT
+  printf 'keep me\n' > "$WORK/keep.txt"
+  NUTRIENT_API_KEY='' uv run "$SKILL_DIR/scripts/merge.py" \
+    --inputs "$WORK/a.pdf,$WORK/b.pdf" --out "$WORK/keep.txt" && exit 1
+  grep -qx 'keep me' "$WORK/keep.txt" && echo 'File unchanged'
+)
 ```
 
-## 2. Single-operation happy-path checks
+For an application, [mock the service in the host project's tests](../references/integration.md#verify-and-hand-off).
+Check that a timeout doesn't trigger a second submission and a `200 text/html` response
+cannot be delivered as a PDF.
 
-```bash
-uv run nutrient-document-processing/scripts/convert.py --input "$PDF" --format docx --out "$OUT/convert.docx"
-uv run nutrient-document-processing/scripts/merge.py --inputs "$PDF,$PDF" --out "$OUT/merge.pdf"
-uv run nutrient-document-processing/scripts/split.py --input "$PDF" --ranges "0:1" --out-dir "$OUT/split" --prefix part
-uv run nutrient-document-processing/scripts/ocr.py --input "$PDF" --languages english --out "$OUT/ocr.pdf"
-uv run nutrient-document-processing/scripts/extract-text.py --input "$PDF" --out "$OUT/text.json"
-uv run nutrient-document-processing/scripts/extract-table.py --input "$PDF" --out "$OUT/tables.json"
-uv run nutrient-document-processing/scripts/extract-key-value-pairs.py --input "$PDF" --out "$OUT/kvp.json"
-uv run nutrient-document-processing/scripts/watermark-text.py --input "$PDF" --text CONFIDENTIAL --out "$OUT/watermark.pdf"
-uv run nutrient-document-processing/scripts/redact-ai.py --input "$PDF" --criteria "Remove all SSNs" --mode stage --out "$OUT/redact-stage.pdf"
-uv run nutrient-document-processing/scripts/rotate.py --input "$PDF" --angle 90 --out "$OUT/rotate.pdf"
-uv run nutrient-document-processing/scripts/sign.py --input "$PDF" --out "$OUT/sign.pdf"
-uv run nutrient-document-processing/scripts/optimize.py --input "$PDF" --out "$OUT/optimize.pdf"
-uv run nutrient-document-processing/scripts/password-protect.py --input "$PDF" --user-password upass --owner-password opass --out "$OUT/protected.pdf"
-uv run nutrient-document-processing/scripts/add-pages.py --input "$PDF" --count 1 --out "$OUT/add-pages.pdf"
-uv run nutrient-document-processing/scripts/delete-pages.py --input "$PDF" --pages 0 --out "$OUT/delete-pages.pdf"
-uv run nutrient-document-processing/scripts/duplicate-pages.py --input "$PDF" --pages 1,0,1 --out "$OUT/duplicate-pages.pdf"
-```
+## Check the result of an authorized request
 
-## 3. Multi-step workflow behavior
+Only with approval for the data, processing and spend, choose **one** [one-shot command](../SKILL.md#run-a-one-shot-task).
+Use synthetic files with recognizable page labels and a new private destination. Open the
+result independently; a successful exit alone doesn't establish correctness.
 
-No multi-step script should exist in `scripts/`.
+| Operation | Expected result |
+| --- | --- |
+| Merge a one-page cover and a two-page report | Three pages: cover, report page 1, report page 2. |
+| Split five pages with `--ranges '0:2,-2:-1' --prefix section` | Two requests. `section-01.pdf` contains pages 1–3 and `section-02.pdf` contains pages 4–5. |
+| OCR a scan | A known phrase is searchable on the expected page. |
+| Extract text | `pages[].plainText` matches the source; check the optional plain-text file too. |
 
-Build runtime pipelines in a temporary file using the template:
-
-```bash
-TMP_SCRIPT=/tmp/ndp-runtime-pipeline.py
-cp nutrient-document-processing/assets/templates/custom-workflow-template.py "$TMP_SCRIPT"
-# edit $TMP_SCRIPT for the requested pipeline
-uv run "$TMP_SCRIPT" --input "$PDF" --out "$OUT/pipeline.pdf"
-rm -f "$TMP_SCRIPT"
-```
-
-## 4. Pass criteria
-
-- All `--help` commands succeed.
-- Single-operation scripts produce output files (using a multi-page PDF).
-- Multi-step workflows are run from temporary scripts only.
-- No committed pipeline scripts exist in `nutrient-document-processing/scripts/`.
-
-**Note:** Single-page PDFs will cause failures in `split.py` and `delete-pages.py`. Use a multi-page PDF (3+ pages) for complete test coverage.
+Record which checks ran. If a request may have completed, keep any saved files and
+[reconcile the outcome](../references/troubleshooting.md) before considering another submission.

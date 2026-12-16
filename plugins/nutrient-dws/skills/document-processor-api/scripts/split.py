@@ -1,48 +1,40 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
 
-import argparse
-import asyncio
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import create_client, write_binary_output, parse_csv, parse_page_range, handle_error, fix_negative_args
+from lib.common import Parser, fix_negative_args, run
+from lib.pages import split
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(
+def main() -> None:
+    parser = Parser(
         description="Split one PDF into multiple PDFs by page ranges.",
         epilog="Example: uv run scripts/split.py --input report.pdf --ranges 0:2,3:5,-2:-1 --out-dir out --prefix section",
     )
-    parser.add_argument("--input", required=True, help="Path or URL to the input PDF.")
     parser.add_argument(
-        "--ranges", required=True, help="Comma-separated page ranges in start:end format."
+        "--input", required=True, help="Path or HTTPS URL to the input PDF."
     )
-    parser.add_argument("--out-dir", dest="out_dir", required=True, help="Output directory.")
     parser.add_argument(
-        "--prefix", default="split", help="Filename prefix for output files (default: split)."
+        "--ranges",
+        required=True,
+        help="Comma-separated inclusive ranges; one request each, in order.",
+    )
+    parser.add_argument(
+        "--out-dir", dest="out_dir", required=True, help="Output directory."
+    )
+    parser.add_argument(
+        "--prefix",
+        default="split",
+        help="Filename prefix for output files (default: split).",
+    )
+    parser.add_argument(
+        "--page-count", type=int, help="Known page count for a remote PDF."
     )
     args = parser.parse_args(fix_negative_args())
 
-    ranges_raw = parse_csv(args.ranges)
-    if not ranges_raw:
-        parser.error("--ranges requires at least one range in start:end format.")
-    ranges = [parse_page_range(r) for r in ranges_raw]
-
-    client = create_client()
-    results = await client.split(args.input, ranges)
-
-    for i, result in enumerate(results):
-        output_path = str(Path(args.out_dir) / f"{args.prefix}-{str(i + 1).zfill(2)}.pdf")
-        write_binary_output(result, output_path)
+    split(args)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws", "markdown-it-py[linkify,plugins]"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "markdown-it-py[linkify,plugins]"]
 # ///
 
 import argparse
@@ -14,11 +14,10 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import NoReturn
 
 from markdown_it import MarkdownIt
 from mdit_py_plugins.tasklists import tasklists_plugin
-
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 ASSETS_DIR = SKILL_DIR / "assets"
@@ -265,90 +264,81 @@ def compose_input_html(input_path: Path, args: argparse.Namespace) -> str:
     return fill_template(template_html, theme_css, markdown_to_html(body), resolved)
 
 
-def create_client():
+async def build_pdf(html_content: str, output_path: Path, args: argparse.Namespace) -> None:
+    import httpx
+    from nutrient_dws import AsyncNutrientClient, BuildInstructions
+    from nutrient_dws.core import ApiError, ParsingError
+
     api_key = os.environ.get("NUTRIENT_API_KEY") or os.environ.get("NUTRIENT_DWS_API_KEY")
     if not api_key:
         raise RuntimeError(
             "NUTRIENT_API_KEY is not set. Export it before generating PDFs, "
             "or use --html-only to render HTML offline."
         )
-    try:
-        from nutrient_dws import NutrientClient
-    except ImportError as e:
-        raise RuntimeError(
-            "Unable to import nutrient_dws. Re-run with uv so script dependencies install.\n"
-            f"Original error: {e}"
-        ) from e
-    return NutrientClient(api_key=api_key)
 
-
-def workflow_error_message(result: dict[str, Any]) -> str:
-    errors = result.get("errors") or []
-    messages = []
-    for error in errors:
-        value = error.get("error", error) if isinstance(error, dict) else error
-        messages.append(str(value))
-    return "; ".join(messages) or "unknown error"
-
-
-def write_workflow_output(result: dict[str, Any], output_path: Path) -> None:
-    if not result.get("success") or not result.get("output"):
-        raise RuntimeError(f"Workflow failed: {workflow_error_message(result)}")
-
-    buffer = result["output"].get("buffer")
-    if not buffer:
-        raise RuntimeError("Workflow succeeded but returned an empty output buffer.")
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_bytes(buffer)
-    if not output_path.exists() or output_path.stat().st_size == 0:
-        raise RuntimeError(f"Output was not created or is empty: {output_path}")
-
-
-async def build_pdf(html_content: str, output_path: Path, args: argparse.Namespace) -> None:
-    try:
-        from nutrient_dws.builder.constant import BuildActions
-    except ImportError as e:
-        raise RuntimeError(
-            "Unable to import nutrient_dws builder helpers. Re-run with uv so script dependencies install.\n"
-            f"Original error: {e}"
-        ) from e
-
-    print("Preparing HTML for Nutrient DWS Build API.", file=sys.stderr)
-    client = create_client()
-    with tempfile.TemporaryDirectory() as tmpdir:
-        html_input = Path(tmpdir) / "input.html"
-        html_input.write_text(html_content, encoding="utf-8")
-
-        workflow = client.workflow().add_html_part(str(html_input))
-        if args.watermark:
-            workflow = workflow.apply_action(
-                BuildActions.watermark_text(
-                    args.watermark,
-                    {
-                        "opacity": 0.1,
-                        "fontSize": 72,
-                        "rotation": 45,
-                        "fontFamily": "Helvetica",
-                    },
-                )
-            )
-
-        if args.accessible:
-            workflow = workflow.output_pdfua()
-        elif args.pdfa:
-            workflow = workflow.output_pdfa({"conformance": args.pdfa_level})
-        else:
-            workflow = workflow.output_pdf()
-
-        print("Calling Nutrient DWS Build API.", file=sys.stderr)
-        result = await workflow.execute(
-            on_progress=lambda step, total: print(
-                f"Build progress: {step}/{total}", file=sys.stderr
-            )
+    output = {"type": "pdf"}
+    if args.accessible:
+        output = {"type": "pdfua"}
+    elif args.pdfa:
+        output = {"type": "pdfa", "conformance": args.pdfa_level}
+    actions = []
+    if args.watermark:
+        actions.append(
+            {
+                "type": "watermark",
+                "text": args.watermark,
+                "width": "100%",
+                "height": "100%",
+                "opacity": 0.1,
+                "fontSize": 72,
+                "rotation": 45,
+                "fontFamily": "Helvetica",
+            }
         )
 
-    write_workflow_output(result, output_path)
+    # Keep the installed plugin standalone. Upload the composed HTML itself, not a path.
+    instructions = BuildInstructions(parts=[{"html": "file1"}], output=output, actions=actions)
+    html_file = ("input.html", html_content.encode("utf-8"), "text/html")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output_path.parent) as tmpdir:
+        staged = Path(tmpdir) / "result.pdf"
+        try:
+            async with httpx.AsyncClient(timeout=660, follow_redirects=False) as http:
+                client = AsyncNutrientClient(api_key=api_key, httpx_client=http, max_retries=0)
+                print("Calling Nutrient DWS Build API.", file=sys.stderr)
+                async with client.processor.with_raw_response.build(
+                    instructions=instructions, file1=html_file
+                ) as response:
+                    media = (
+                        response.headers.get("content-type", "").partition(";")[0].strip().lower()
+                    )
+                    if response.status_code != 200 or media != "application/pdf":
+                        raise RuntimeError("Expected a completed PDF response from Build.")
+                    with staged.open("wb") as stream:
+                        staged.chmod(0o600)
+                        async for chunk in response.data:
+                            if stream.tell() + len(chunk) > 512 * 1024 * 1024:
+                                raise RuntimeError("Build exceeded the local 512 MiB output limit.")
+                            stream.write(chunk)
+        except ApiError as exc:
+            raise RuntimeError(
+                f"Build failed (HTTP {exc.status_code}). Check usage before retrying."
+            ) from None
+        except httpx.HTTPError:
+            raise RuntimeError(
+                "Build transport failed. Processing may have occurred; do not retry automatically."
+            ) from None
+        except (ParsingError, ValueError):
+            raise RuntimeError("Invalid Build response. Check usage before retrying.") from None
+
+        # Screen for a missing or truncated PDF before publication. Compliance is checked separately.
+        with staged.open("rb") as stream:
+            if stream.read(5) != b"%PDF-":
+                raise RuntimeError("Build did not return a PDF.")
+            stream.seek(max(0, staged.stat().st_size - 1024))
+            if b"%%EOF" not in stream.read():
+                raise RuntimeError("Build returned an incomplete PDF.")
+        os.link(staged, output_path)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -517,27 +507,24 @@ async def convert_one(
     args: argparse.Namespace,
     *,
     emit_paths: bool = False,
-    refuse_overwrite: bool = False,
 ) -> ConversionResult:
     result = ConversionResult(input_path=input_path)
     try:
         validate_file_job(input_path, html_output_path, args)
-        if refuse_overwrite:
-            guarded_outputs = []
-            if args.html_only or args.output_html:
-                guarded_outputs.append(html_output_path)
-            if not args.html_only:
-                guarded_outputs.append(output_path)
-            for guarded_output in guarded_outputs:
-                if guarded_output.exists():
-                    raise FileExistsError(
-                        f"Refusing to overwrite existing output: {guarded_output}"
-                    )
+        targets = [] if args.html_only else [output_path]
+        if args.html_only or args.output_html:
+            targets.append(html_output_path)
+        if len(set(targets)) != len(targets):
+            raise ValueError("Choose distinct HTML and PDF destinations.")
+        for target in targets:
+            if target.is_symlink() or target.exists():
+                raise FileExistsError(f"Refusing to overwrite existing output: {target}")
         html_content = compose_input_html(input_path, args)
 
         if args.html_only or args.output_html:
             html_output_path.parent.mkdir(parents=True, exist_ok=True)
-            html_output_path.write_text(html_content, encoding="utf-8")
+            with html_output_path.open("x", encoding="utf-8") as html_file:
+                html_file.write(html_content)
             if not html_output_path.exists() or html_output_path.stat().st_size == 0:
                 raise RuntimeError(
                     f"HTML output was not created or is empty: {html_output_path}"
@@ -595,7 +582,7 @@ async def run_batch(input_dir: Path, out_dir: Path, args: argparse.Namespace) ->
 
     async def run_job(job: BatchJob) -> ConversionResult:
         async with semaphore:
-            return await convert_one(*job, args, refuse_overwrite=True)
+            return await convert_one(*job, args)
 
     results = await asyncio.gather(*(run_job(job) for job in jobs))
     for result in results:

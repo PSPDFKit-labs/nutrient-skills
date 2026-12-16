@@ -1,42 +1,67 @@
-#!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1", "pypdf>=7.1.1,<8"]
 # ///
 
-import argparse
-import asyncio
-import sys
-from pathlib import Path
+import os
 
-sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import create_client, write_binary_output, parse_csv, handle_error
+from lib.common import Parser, UserError, parse_csv, run
+from lib.processor import build
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(description="Protect a PDF with user/owner passwords.")
-    parser.add_argument("--input", required=True, help="Path or URL to the input PDF.")
+def main() -> None:
+    parser = Parser(description="Protect a PDF with user/owner passwords.")
     parser.add_argument(
-        "--user-password", dest="user_password", required=True, help="User password."
+        "--input", required=True, help="Path or HTTPS URL to the input PDF."
     )
     parser.add_argument(
-        "--owner-password", dest="owner_password", required=True, help="Owner password."
+        "--user-password",
+        dest="user_password",
+        help="Prefer NUTRIENT_PDF_USER_PASSWORD to avoid command-line disclosure.",
+    )
+    parser.add_argument(
+        "--owner-password",
+        dest="owner_password",
+        help="Prefer NUTRIENT_PDF_OWNER_PASSWORD to avoid command-line disclosure.",
     )
     parser.add_argument("--out", required=True, help="Output file path.")
     parser.add_argument("--permissions", help="Comma-separated list of permissions.")
     args = parser.parse_args()
 
-    permissions = parse_csv(args.permissions) if args.permissions else None
-
-    client = create_client()
-    result = await client.password_protect(
-        args.input, args.user_password, args.owner_password, permissions
+    user = (
+        args.user_password
+        if args.user_password is not None
+        else os.getenv("NUTRIENT_PDF_USER_PASSWORD")
     )
-    write_binary_output(result, args.out)
+    owner = (
+        args.owner_password
+        if args.owner_password is not None
+        else os.getenv("NUTRIENT_PDF_OWNER_PASSWORD")
+    )
+    if not user or not owner:
+        raise UserError(
+            "Set both NUTRIENT_PDF_USER_PASSWORD and NUTRIENT_PDF_OWNER_PASSWORD privately."
+        )
+    output = {"type": "pdf", "user_password": user, "owner_password": owner}
+    if args.permissions is not None:
+        permissions = parse_csv(args.permissions)
+        allowed = {
+            "printing",
+            "modification",
+            "extract",
+            "annotations_and_forms",
+            "fill_forms",
+            "extract_accessibility",
+            "assemble",
+            "print_high_quality",
+        }
+        if not set(permissions) <= allowed:
+            raise UserError(
+                "Unknown PDF permission. Check PDFUserPermission in the API reference."
+            )
+        output["user_permissions"] = permissions
+    build([{"file": args.input}], args.out, output=output)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        handle_error(e)
+    run(main)

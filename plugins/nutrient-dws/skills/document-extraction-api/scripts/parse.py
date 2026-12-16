@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["nutrient-dws>=3.1.0"]
+# dependencies = ["nutrient-dws>=5.0.6,<6", "httpx>=0.27,<1"]
 # ///
 """Parse a document using the Nutrient Data Extraction API (/extraction/parse).
 
@@ -33,16 +33,21 @@ Usage examples:
 """
 
 import argparse
-import asyncio
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import assert_local_file, create_client, handle_error
+from lib.common import (
+    assert_local_file,
+    handle_error,
+    parse_document,
+    prepare_parse_output,
+    write_parse_output,
+)
 
 
-async def main() -> None:
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Parse a document with the Nutrient Data Extraction API and write the result.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -91,28 +96,21 @@ Output shapes:
         print(f"Error: input file not found: {args.input}", file=sys.stderr)
         sys.exit(1)
 
-    client = create_client()
-    response = await client.parse(
-        input_path,
-        mode=args.mode,
-        output_format=args.output_format,
-    )
-
     out_path = Path(args.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    prepare_parse_output(out_path)
 
-    if args.output_format == "markdown":
-        markdown = response.get("output", {}).get("markdown", "")
-        out_path.write_text(markdown, encoding="utf-8")
-        print(f"Wrote {args.out}")
-    else:
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(response, f, indent=2)
-        print(f"Wrote {args.out}")
+    response = parse_document(input_path, mode=args.mode, output_format=args.output_format)
+    text = (
+        response["output"]["markdown"]
+        if args.output_format == "markdown"
+        else json.dumps(response, indent=2, ensure_ascii=False)
+    )
+    write_parse_output(out_path, text)
+    print(f"Wrote {args.out}")
 
     # Print usage summary so callers can see credit cost without opening the output file
-    usage = response.get("usage", {})
-    credits_info = usage.get("data_extraction_credits", {})
+    usage = response.get("usage") or {}
+    credits_info = usage.get("data_extraction_credits") or {}
     cost = credits_info.get("cost")
     remaining = credits_info.get("remainingCredits")
     metrics = response.get("metrics", {})
@@ -120,13 +118,12 @@ Output shapes:
     if cost is not None:
         remaining_str = f", remaining: {remaining}" if remaining is not None else ""
         print(
-            f"Usage: {cost} extraction credits ({pages} page(s) at {args.mode} mode"
-            f"{remaining_str})"
+            f"Usage: {cost} extraction credits ({pages} page(s) at {args.mode} mode{remaining_str})"
         )
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        main()
     except Exception as e:
         handle_error(e)

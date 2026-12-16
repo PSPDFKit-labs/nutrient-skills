@@ -61,11 +61,10 @@ def test_create_client_uses_resolved_key(monkeypatch):
     monkeypatch.setenv("NUTRIENT_EXTRACT_API_KEY", "extract-key")
     monkeypatch.setenv("NUTRIENT_API_KEY", "fallback-key")
 
-    common.create_client()
+    http = object()
+    common.create_client(http)
 
-    assert calls == [
-        {"api_key": "extract-key", "extract_api_key": "extract-key"}
-    ]
+    assert calls == [{"api_key": "extract-key", "httpx_client": http, "max_retries": 0}]
 
 
 def test_create_client_raises_when_extract_key_is_empty(monkeypatch):
