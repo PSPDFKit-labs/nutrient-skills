@@ -64,8 +64,10 @@ instead of relaxing the user's rules.
   mobile code, source, logs, or diagnostics. An OpenAI provider key is not a Gateway credential.
 - Confirm the input, permission to send it, and authorized usage before calling the service.
   Live requests are [billed in USD based on token usage](https://www.nutrient.io/guides/dws-ai-gateway/pricing.md).
-  Where enabled, test keys accept text only and don't deduct customer usage, but still send real
-  model requests. Use synthetic input and review [data handling](https://www.nutrient.io/guides/dws-ai-gateway/security-and-privacy.md)
+  Where enabled, test keys make real provider requests without charging the customer.
+  They accept only text inputs on `/responses` and `/chat/completions`. On `/systemone`,
+  test keys can send images if the selected model supports them.
+  Use synthetic input and review [data handling](https://www.nutrient.io/guides/dws-ai-gateway/security-and-privacy.md)
   before sending confidential data. Without permission, stay local and say what wasn't run.
 - Use the existing OpenAI-compatible SDK or trusted server HTTP client. For OpenAI SDKs set the
   base URL to `https://api.nutrient.io/ai/v1`; the TypeSafe SDK adds `/v1` itself, so its base URL
