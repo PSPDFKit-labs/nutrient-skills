@@ -15,6 +15,9 @@ Initial release of the AI Gateway skill in the `nutrient-dws` plugin (2.1.0).
 ## Unreleased
 
 - `nutrient-sdk-dev` 1.2.0: upgraded the `nutrient-document-authoring` skill from a minimal URL stub to a verified v2.2 cookbook covering React StrictMode lifecycle, import/export, toolbar/actions/context-menu customization, `actionCalls`, selection/focus handling, programmatic transactions (`TransactionResult<void>` rules), review mode/tracked changes/comments, `visualHighlights`, spreadsheets, and licensing/evaluation mode.
+- `nutrient-dws` 2.4.0: AI Gateway skill 1.2 adds guidance for evaluating questions, verifying text evidence and diagnosing missing matches. Strengthens the routing example and distinguishes offline, replay and user-approved live checks.
+
+- `nutrient-dws` 2.3.0: added AI Gateway integration and troubleshooting guidance for existing applications, including a ticket-routing example and verification at the destination. Updated model selection for embeddings and Decision v2.
 - `remediate-pdf` 1.1.2: added guidance for integrating Accessibility API tagging and validation, checking reports, and recovering from partial failures without re-tagging.
 - `make-pdf` 1.0.2: migrated Markdown and HTML PDF generation to the Python SDK 5.x Processor API, including batch, watermark, PDF/A and PDF/UA requests.
 - `nutrient-dws` 2.2.0: migrated Processor helpers, the workflow template, Data Extraction Parse and grounded RAG chunking to the Python SDK 5.x API. Processor commands validate responses and refuse existing output paths; split saves each range before submitting the next. Added guidance for verifying results and integrating document workflows into applications.
