@@ -63,7 +63,7 @@ instead of relaxing the user's rules.
   example variable, not a required name. Don't ask for a key in chat or expose it in browser or
   mobile code, source, logs, or diagnostics. An OpenAI provider key is not a Gateway credential.
 - Confirm the input, permission to send it, and authorized usage before calling the service.
-  Live requests use [token-based billing](https://www.nutrient.io/guides/dws-ai-gateway/pricing.md).
+  Live requests are [billed in USD based on token usage](https://www.nutrient.io/guides/dws-ai-gateway/pricing.md).
   Where enabled, test keys accept text only and don't deduct customer usage, but still send real
   model requests. Use synthetic input and review [data handling](https://www.nutrient.io/guides/dws-ai-gateway/security-and-privacy.md)
   before sending confidential data. Without permission, stay local and say what wasn't run.

@@ -32,6 +32,6 @@ rendering. Follow [decision semantics](decisions.md) and [span verification](evi
 For a model change in a retrieval pipeline, check model and dimensions on both indexing and
 querying before diagnosing ranking quality.
 
-Report what failed, what was checked, and whether a further call would send data or use credits.
+Report what failed, what was checked, and whether a further call would send data or incur charges.
 Escalate with request ID, timestamp, endpoint, model, status, and error code; keep credentials and
 customer content out of the report.
