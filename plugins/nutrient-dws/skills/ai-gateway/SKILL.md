@@ -2,14 +2,15 @@
 name: ai-gateway
 description: >-
   Use Nutrient AI Gateway to generate or summarize text, call functions, create embeddings,
-  or make calibrated decisions with System One. Use for a one-off API request, integrating
+  or make calibrated decisions with System One: classify a message, flag for review, rate
+  severity, or highlight wording behind a decision. Use for a one-off API request, integrating
   the Gateway into an existing app or worker, or diagnosing requests, model routing, and
   streaming. Covers the OpenAI-compatible Responses, Chat Completions, and Embeddings APIs
   and the TypeSafe-compatible decision API (noul, choice, score, boxes, and spans).
 license: MIT
 metadata:
   author: nutrient-sdk
-  version: "1.1"
+  version: "1.2"
   homepage: "https://www.nutrient.io/api/"
   repository: "https://github.com/PSPDFKit-labs/nutrient-skills"
   compatibility: "Server-side HTTPS or a compatible SDK in the existing stack. Live requests require authorized AI Gateway credentials. No bundled runtime."
@@ -38,6 +39,7 @@ Paths below are relative to `https://api.nutrient.io/ai/v1`.
 | Generate, summarize, draft, or call functions | `POST /responses` for new generation work when the model supports it. Keep `/chat/completions` for an existing compatible integration or an alias that requires it. |
 | Embed text for similarity or retrieval | `POST /embeddings` with an embedding alias, such as `nutrient-embedding`. Use the same model and dimensions for indexing and querying. |
 | Judge supplied text or image content: yes/no, label, score, or route for review | `POST /systemone` with a decision model. See [question formats and model differences](references/decisions.md). |
+| Show the words supporting a judgment on supplied text | Use Decision v2 `spans`. Follow [finding and checking evidence](references/evidence.md) for request filters, source offsets and conflicting statements. |
 | Extract named fields or line items with citations, parse a document, classify document types, or find document boundaries | Use the sibling `document-extraction-api` skill. A Gateway judgment about supplied content isn't schema-based extraction or document intake. |
 | Prepare cited chunks from a document for retrieval | Use `grounded-rag-ingestion` for chunking and source metadata, then embed the resulting text with Gateway if requested. |
 
@@ -46,8 +48,16 @@ and limits rather than guessing from the model name. The OpenAI-shaped `data` li
 models for generation and embeddings; the TypeSafe-shaped `models` list contains decision models.
 Read `nutrient.api` on each model card. Example aliases are not a substitute for discovery.
 
+For decisions, test the question as well as the code. A good classification can come back with
+no usable evidence. If the intended action never becomes available, [find the stage that blocked it](references/troubleshooting.md)
+instead of relaxing the user's rules.
+
 ## Before a live call
 
+- Default to local verification unless live use is authorized. Mocks test your handling of the
+  answers you supply, not which answers Gateway returns. Replay approved sanitized examples
+  locally when available. A key is not consent; approval for a smoke test is not approval for
+  a tuning run. See [verification options](references/integration.md#4-verify-and-hand-off).
 - Use a [key with AI Gateway access](https://dashboard.nutrient.io/ai-gateway/api_keys/).
   Keep it in the server's existing secret store or environment. `NUTRIENT_API_KEY` is the
   example variable, not a required name. Don't ask for a key in chat or expose it in browser or

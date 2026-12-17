@@ -13,7 +13,7 @@
     {
       "name": "nutrient-dws",
       "description": "Skills for integrating Nutrient Document Web Services: process PDF and Office files, parse documents and extract fields with citations, and use AI Gateway for generation, embeddings, and calibrated decisions.",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "source": "./plugins/nutrient-dws",
       "author": {
         "name": "Nutrient",

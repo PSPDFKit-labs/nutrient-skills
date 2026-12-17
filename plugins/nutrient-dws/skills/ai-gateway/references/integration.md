@@ -17,7 +17,8 @@ when the host already has a suitable client.
 - **Decisions:** Use `/systemone` over HTTPS or the compatible TypeSafe SDK. Put question wording,
   labels, and thresholds in one reviewable location. Evaluate with labeled examples before
   choosing an action threshold. Use probability or confidence to decide whether to act, not as
-  proof that an outcome is correct. See [decision semantics](decisions.md).
+  proof that an outcome is correct. See [decision semantics](decisions.md). If the user needs
+  supporting words, follow [evidence retrieval and verification](evidence.md) before acting.
 - **Embeddings:** Confirm model, dimensions, and vector count before indexing. Query with the same
   model and dimension settings. A model or dimension change requires a compatible reindex plan;
   don't silently mix old and new vectors. Verify retrieval with a query and known relevant item.
@@ -31,7 +32,9 @@ every request or silently fall back to another provider or contract.
 - Authorize access to the input and destination before calling. Keep credentials, base URL,
   allowed models, and tool definitions in trusted server configuration, not caller input.
   Preserve existing request protections and validate bounds for prompt or document size,
-  concurrency, output tokens where supported, and request time. Use the fixed HTTPS origin;
+  concurrency, output tokens where supported, and request time. Limit incoming bytes before
+  parsing, not just individual fields afterward. Bound response bytes while reading even when
+  the length header is absent or misleading. Use the fixed HTTPS origin;
   don't send the bearer key to a redirected or caller-selected URL.
 - Confirm eligible data and token usage before live testing. Test keys still send real requests.
   Use the project's logging policy: record the request ID, endpoint, model, status, and approved
@@ -83,16 +86,54 @@ export async function suggestTicketRoute({ text, apiKey, model, minConfidence, t
     redirect: "error",
     signal: AbortSignal.timeout(timeoutMs)
   });
-  if (!response.ok) throw new Error(`Gateway request failed: HTTP ${response.status}`);
-  const answer = (await response.json().catch(() => null))?.answers?.route;
-  if (typeof answer?.choice !== "string" || !Object.hasOwn(criteria, answer.choice) ||
-      !Number.isFinite(answer.confidence) || answer.confidence < 0 || answer.confidence > 1) {
+  const answer = (await readDecision(response))?.answers?.route;
+  const valid = n => Number.isFinite(n) && n >= 0 && n <= 1;
+  const labels = Object.keys(criteria);
+  const p = answer?.probabilities;
+  if (answer?.type !== "choice" || typeof answer.choice !== "string" ||
+      !Object.hasOwn(criteria, answer.choice) || !valid(answer.confidence) ||
+      !p || typeof p !== "object" || Array.isArray(p) || Object.keys(p).length !== labels.length ||
+      !labels.every(k => Object.hasOwn(p, k) && valid(p[k])) ||
+      Math.abs(labels.reduce((sum, k) => sum + p[k], 0) - 1) > 0.0001 ||
+      labels.some(k => p[k] > p[answer.choice])) {
     throw new Error("Unexpected Gateway decision response");
   }
-  if (answer.choice === "other" || answer.confidence < minConfidence) return { kind: "review" };
+  const tie = labels.some(k => k !== answer.choice && p[k] === p[answer.choice]);
+  if (tie || answer.choice === "other" || answer.confidence < minConfidence) return { kind: "review" };
   return { kind: "route", label: answer.choice };
 }
+
+// Illustrative byte budget for this small decision, not a Gateway limit.
+async function readDecision(response, maxBytes = 65536) {
+  const mime = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (!response.ok || mime !== "application/json" || !response.body) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error(`Unexpected Gateway response: HTTP ${response.status}`);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0, text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) throw new Error("Decision too large");
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    await reader.cancel().catch(() => {});
+    throw new Error("Invalid or interrupted Gateway decision");
+  } finally {
+    reader.releaseLock();
+  }
+}
 ```
+
+This example uses a **confidence** rule. For a probability rule compare `p[answer.choice]`
+to the configured probability cutoff instead. The tolerance on probability mass allows small
+rounding differences; don't silently normalize a bad distribution or repair a conflicting label.
 
 Map the returned label to a queue through server-owned configuration. On review, leave the ticket
 in the existing review path. On a timeout, invalid answer, or provider error, leave its routing
@@ -109,13 +150,27 @@ configured threshold; otherwise it should stay in review. Test ambiguity with a 
 For generation verify the accepted output shape and content, not exact phrasing. For streaming
 verify a terminal event and assembled output, plus interruption without a partial side effect.
 
+Trace each required stage: **answer → validated judgment → verified evidence (if required)
+→ local rule → authorized action → delivered result**. Count misses and false actions, including
+cases blocked at more than one stage. A workflow that always returns review hasn't demonstrated
+its positive path. Bind results to the exact input revision and caller. Ignore late replies after
+edits, recompute changed cutoffs locally and recheck eligibility on the server. Keep a validated
+decision if later generation fails. Never substitute a partial draft for the completed result.
+
+Choose verification with the user. Local work is a complete option. Mocks show how the code
+handles assumed responses, not whether Gateway finds the intended evidence or uses the assumed
+offset unit. Before proposing live work, describe the data, endpoints, expected calls, potential
+charges and stopping point. Stay within explicit approval; a smoke test doesn't authorize a sweep.
+
 | Evidence | What to exercise |
 | --- | --- |
 | Local, no Gateway calls | Run the host's relevant tests, type checks, and build. Mock the API. Assert path, model, and request shape with a dummy key. Unauthorized input or missing config must send no upstream request. Check the intended destination, low confidence, unknown labels, malformed output, timeouts, and no duplicate updates. |
+| Local replay, if available | Use approved, sanitized input/response pairs. Preserve exact offsets when sanitizing. Check the real consumer; this verifies those examples, not current model quality. |
 | API only, optional and approved | Use one approved synthetic input and suitable key to isolate the contract. Check the actual response; this does not verify the app. |
 | Actual application, separately approved | Use the real entry point once. Verify the destination and permissions: queue or review state, stored or shown output, or retrieved item. Check for duplicate side effects and record what the app actually did. |
+| Broader evaluation, only if approved | Compare labeled positives and hard negatives on a development set. Count every variant and repeat against the budget. Reserve unseen cases for confirmation. |
 
-Report code locations, configuration **names**, commands and checks actually run, delivered result
-versus expectation, and remaining gaps. Without data, credential, or usage permission, finish
+Report the verification mode, coverage, known usage and limits, code locations, configuration
+**names**, commands and checks actually run, delivered result versus expectation, and gaps. Without data, credential, or usage permission, finish
 local work and mark live checks not run. Don't infer production readiness from a mock or single
 successful sample.
