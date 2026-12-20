@@ -11,6 +11,7 @@ Run: `python3 test_autotag.py`
 import asyncio
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -110,11 +111,47 @@ def test_redact_removes_key():
     assert "pdf_live_secret" not in out and "[REDACTED]" in out
 
 
-def test_is_pdf_response():
-    assert A.is_pdf_response(b"%PDF-1.7\n...", "application/octet-stream")
-    assert A.is_pdf_response(b"\x00\x00", "application/pdf; charset=binary")
-    assert not A.is_pdf_response(b"<html>gateway</html>", "text/html")
-    assert not A.is_pdf_response(b'{"error":"x"}', "application/json")
+def test_recoverable_xref_offset_is_accepted_only_on_input():
+    original = FIXTURE.read_bytes()
+    shifted = re.sub(rb"(startxref\s+)(\d+)",
+                     lambda match: match[1] + str(int(match[2]) + 1).encode(), original)
+    assert shifted != original
+    assert A.pdf_page_count(shifted, strict=True) is None
+    with tempfile.TemporaryDirectory() as d:
+        pdf = Path(d) / "scanner.pdf"
+        pdf.write_bytes(shifted)
+        output = Path(d) / "tagged.pdf"
+        client = AsyncMock()
+        post = client.__aenter__.return_value.post
+        post.return_value = httpx.Response(200, content=original)
+        with (
+            patch.dict(os.environ, {"NUTRIENT_ACCESSIBILITY_API_KEY": "review_dummy"}),
+            patch.object(sys, "argv", ["autotag.py", "--input", str(pdf), "--output", str(output)]),
+            patch.object(httpx, "AsyncClient", return_value=client),
+        ):
+            asyncio.run(A.main())
+        post.assert_awaited_once()
+        assert post.await_args.kwargs["files"]["file"][1] == shifted
+        assert output.read_bytes() == original
+
+
+def test_invalid_pdf_rejected_even_when_text_check_is_disabled():
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    empty = io.BytesIO()
+    writer.write(empty)
+    writer.add_blank_page(612, 792)
+    writer.encrypt("not-a-real-password")
+    encrypted = io.BytesIO()
+    writer.write(encrypted)
+    for data in (b"%PDF-1.7\n...", b"<html>gateway</html>", empty.getvalue(), encrypted.getvalue()):
+        assert A.pdf_page_count(data, strict=True) is None
+        try:
+            A.check_input_pdf(data, allow_no_text=True)
+            assert False, "expected unreadable, empty or encrypted input to be refused"
+        except ValueError as exc:
+            assert "readable, unencrypted PDF" in str(exc)
 
 
 # --- quota note from build stats (R14 / OQ2) ------------------------------------------------

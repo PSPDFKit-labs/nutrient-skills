@@ -7,17 +7,22 @@
 
 import argparse
 import json
-import os
-import stat
+import re
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
 import httpx
 
 sys.path.insert(0, str(Path(__file__).parent))
-from lib.common import assert_local_file, handle_error, redact, resolve_extract_key
+from lib.common import (
+    assert_local_file,
+    handle_error,
+    prepare_output,
+    redact,
+    resolve_extract_key,
+    write_output,
+)
 
 
 EXTRACT_URL = "https://api.nutrient.io/extraction/extract"
@@ -93,16 +98,15 @@ def estimate_cost(pages, mode) -> float | None:
 def preflight(pages, mode, yes) -> tuple[bool, str]:
     """Decide whether the estimated extraction cost may proceed."""
     estimate = estimate_cost(pages, mode)
+    if yes:
+        return True, ""
     if estimate is None:
-        # Unknown page count (URL input or a non-PDF): proceed, but --yes silences the note.
-        if yes:
-            return True, ""
         return (
-            True,
-            "Warning: page count is unknown; extraction cost cannot be pre-estimated. "
-            "Re-run with --yes to silence this.",
+            False,
+            "Page count is unknown; extraction cost cannot be estimated. "
+            "Confirm the cost with the user before re-running with --yes.",
         )
-    if estimate > COST_GATE_CREDITS and not yes:
+    if estimate > COST_GATE_CREDITS:
         return (
             False,
             f"Estimated extraction cost is {estimate:g} credits, above the "
@@ -141,98 +145,13 @@ def _post(url: str, **kwargs):
     return httpx.post(url, **kwargs)
 
 
-def _is_writable(path: Path) -> bool:
-    """Check both effective access and permission bits for predictable preflight."""
-    try:
-        mode = path.stat().st_mode
-    except OSError:
-        return False
-    write_bits = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
-    return bool(mode & write_bits) and os.access(path, os.W_OK)
-
-
-def _prepare_output(out_path: Path, protected=()) -> None:
-    """Create and validate the output parent before a billed request.
-
-    `protected` are input/schema paths that --out must not alias (same file or hard link):
-    the O_TRUNC write would otherwise destroy the source after a paid call.
-    """
-    for src in protected:
-        if src is None:
-            continue
-        src_path = Path(src)
-        try:
-            if out_path.exists() and src_path.exists() and out_path.samefile(src_path):
-                print(
-                    f"Error: --out must not be the same file as {src_path} "
-                    "(the write would destroy the source).",
-                    file=sys.stderr,
-                )
-                raise SystemExit(1)
-        except OSError:
-            pass
-
-    try:
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        print(f"Error: unable to create --out parent: {e}", file=sys.stderr)
-        raise SystemExit(1) from e
-
-    if out_path.is_symlink():
-        print(
-            f"Error: refusing to follow symlink for --out: {out_path}",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
-    if out_path.is_dir():
-        print(
-            f"Error: --out must be a file, not a directory: {out_path}",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
-    if not _is_writable(out_path.parent):
-        print(
-            f"Error: --out parent is not writable: {out_path.parent}",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
-    if out_path.exists() and not _is_writable(out_path):
-        print(f"Error: --out is not writable: {out_path}", file=sys.stderr)
-        raise SystemExit(1)
-
-
-def _safe_write_json(out_path: Path, response: dict) -> None:
-    """Atomically write sensitive extraction output at 0600 without following symlinks.
-
-    Write a 0600 temp sibling, fsync, then os.replace onto the target — so a disk-full or
-    interrupt after the billed call can't leave a partial file or destroy a prior good output.
-    """
-    data = json.dumps(response, indent=2, ensure_ascii=False)
-    # mkstemp creates a UNIQUE file with O_CREAT|O_EXCL at 0600 in the target dir — so a
-    # pre-planted hard link can't be truncated (no O_TRUNC on an existing name) and concurrent
-    # runs can't share a temp inode. Then fsync + atomic os.replace onto the final name.
-    fd, tmp_name = tempfile.mkstemp(dir=str(out_path.parent), prefix=f".{out_path.name}.", suffix=".tmp")
-    tmp = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            os.fchmod(f.fileno(), 0o600)
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, out_path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-
-
 def _response_failure(message: str, response: httpx.Response, key: str) -> None:
-    print(message, file=sys.stderr)
-    body = redact(response.text, key)
-    if body:
-        print(body, file=sys.stderr)
+    # Even a malformed 2xx body can contain the entire document.
+    request_id = response.headers.get("x-request-id", "")
+    detail = f"HTTP {response.status_code}"
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_id) and key not in request_id:
+        detail += f", request ID: {request_id}"
+    print(f"Error: {message} ({detail}). Check usage before retrying.", file=sys.stderr)
     raise SystemExit(1)
 
 
@@ -246,7 +165,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--input", help="Path to a local input document.")
     parser.add_argument("--url", help="Public URL of the input document.")
     parser.add_argument("--schema", required=True, help="Path to a JSON Schema file.")
-    parser.add_argument("--out", required=True, help="Path for the full JSON response.")
+    parser.add_argument("--out", required=True, help="New path for the full JSON response (requires hard links).")
     parser.add_argument("--instructions", help="Optional extraction instructions.")
     parser.add_argument(
         "--mode",
@@ -267,7 +186,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--yes",
         action="store_true",
-        help="Proceed when the estimated cost exceeds the safety gate.",
+        help="Confirm an unknown cost or an estimate above the safety gate.",
     )
     return parser
 
@@ -293,7 +212,10 @@ def main(argv: list[str] | None = None) -> None:
     validate_schema(schema, args.instructions)
 
     out_path = Path(args.out)
-    _prepare_output(out_path, protected=[input_path, Path(args.schema)])
+    try:
+        prepare_output(out_path)
+    except (ValueError, OSError) as exc:
+        handle_error(exc)
 
     pages = _local_page_count(input_path) if input_path is not None else None
     ok, message = preflight(pages, args.mode, args.yes)
@@ -325,7 +247,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if response.status_code // 100 != 2:
         _response_failure(
-            f"Error: extraction request failed with HTTP {response.status_code}.",
+            "Extraction request failed",
             response,
             key,
         )
@@ -334,7 +256,7 @@ def main(argv: list[str] | None = None) -> None:
         parsed = response.json()
     except ValueError:
         _response_failure(
-            "Error: extraction response was not valid JSON.",
+            "Extraction response was not valid JSON",
             response,
             key,
         )
@@ -342,12 +264,12 @@ def main(argv: list[str] | None = None) -> None:
     # A present-but-non-dict output (e.g. {"output": null}) is malformed, not an empty doc.
     if not isinstance(parsed, dict) or not isinstance(parsed.get("output"), dict):
         _response_failure(
-            "Error: extraction response is missing a valid 'output' object.",
+            "Extraction response is missing a valid 'output' object",
             response,
             key,
         )
 
-    _safe_write_json(out_path, parsed)
+    write_output(out_path, json.dumps(parsed, indent=2, ensure_ascii=False))
     print(summarize_response(parsed))
 
     credits_info = (

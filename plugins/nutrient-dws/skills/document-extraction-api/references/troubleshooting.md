@@ -20,7 +20,8 @@ account balances or document contents into reports. Not every error body is JSON
 
 | Signal | Next step |
 |---|---|
-| CLI exits before the request | Check input, schema and destination paths. Extract requires exactly one of `--input` or `--url`; Parse takes a local file only. Neither accepts `--mode auto`. A high legacy Extract estimate needs operator approval, not automatic `--yes`. |
+| CLI exits before the request | Check input, schema and destination paths. Extract requires exactly one of `--input` or `--url`; Parse takes a local file only. Neither accepts `--mode auto`. Extract exit 2 means the cost is high or unknown. Get operator approval before using `--yes`. |
+| Cannot publish output | Recover the completed file at the reported path in the private output directory. Move it to a new name without replacing an existing file. Don't resubmit. |
 | Missing key, 401 or 403 | Check server configuration without displaying it. An empty `NUTRIENT_EXTRACT_API_KEY` blocks CLI fallback. Check bearer authentication for 401 and product entitlement or key scope for 403. |
 | 400 | Check file content, password protection, schema and request shape. `--schema` takes a bare object schema, not the [multipart instructions wrapper](integration.md). Fix invalid fields before retrying. |
 | 402 | Check usage or storage quota. Don't change billing, top up or retry until resolved. |

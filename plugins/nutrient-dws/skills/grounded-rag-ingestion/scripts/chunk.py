@@ -527,7 +527,7 @@ def main() -> None:
     extraction = _import_extraction()
     out_path = None if args.out == "-" else Path(args.out)
     if out_path is not None:
-        extraction.prepare_parse_output(out_path)
+        extraction.prepare_output(out_path)
     response = extraction.parse_document(input_path, mode=args.mode, output_format="spatial")
 
     # Credit usage to stderr (R14) — numeric cost only, never the key.
@@ -570,7 +570,7 @@ def main() -> None:
     if out_path is None:
         sys.stdout.write(lines + ("\n" if lines else ""))
     else:
-        extraction.write_parse_output(out_path, lines + ("\n" if lines else ""))
+        extraction.write_output(out_path, lines + ("\n" if lines else ""))
         print(f"Wrote {len(chunks)} chunk(s) to {args.out}", file=sys.stderr)
 
 

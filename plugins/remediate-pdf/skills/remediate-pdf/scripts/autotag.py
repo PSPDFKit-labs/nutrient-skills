@@ -27,6 +27,7 @@ import argparse
 import asyncio
 import ipaddress
 import json
+import logging
 import os
 import socket
 import sys
@@ -100,14 +101,26 @@ def validate_remote_url(url: str) -> None:
             raise ValueError(f"--url resolves to a non-public address ({info[4][0]}); refused")
 
 
-def local_page_count(path: Path):
-    """Best-effort page count for the quota gate; None if it cannot be read."""
-    try:
-        from pypdf import PdfReader
+def pdf_page_count(content: bytes, *, strict: bool) -> int | None:
+    """Allow recoverable input defects, but check the API's generated PDF strictly."""
+    from pypdf import PdfReader
 
-        return len(PdfReader(str(path)).pages)
+    # Parser warnings can include arbitrary fragments of the document.
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    try:
+        reader = PdfReader(BytesIO(content), strict=strict)
+        return None if reader.is_encrypted else len(reader.pages) or None
     except Exception:
         return None
+
+
+def check_input_pdf(content: bytes, allow_no_text: bool) -> int:
+    """Validate the exact bytes being submitted, even with --allow-no-text."""
+    pages = pdf_page_count(content, strict=False)
+    if pages is None:
+        raise ValueError("auto-tagging requires a readable, unencrypted PDF with pages")
+    require_extractable_text(BytesIO(content), allow_no_text)
+    return pages
 
 
 def quota_gate(pages, confirm_over: int, yes: bool, interactive: bool,
@@ -172,13 +185,6 @@ def redact(text: str, *secrets: str | None) -> str:
         if secret and secret in text:
             text = text.replace(secret, "[REDACTED]")
     return text
-
-
-def is_pdf_response(content: bytes, content_type: str) -> bool:
-    """True when a 2xx response actually carries a PDF, guarding against a proxy/gateway 2xx
-    HTML/JSON page being written out as a corrupt 'PDF'. PDF magic bytes or an application/pdf
-    content-type both qualify."""
-    return content[:4] == b"%PDF" or "application/pdf" in (content_type or "").lower()
 
 
 def quota_note(build_stats_header: str | None, fallback_pages) -> str:
@@ -356,8 +362,8 @@ async def main() -> None:
     try:
         if in_path:
             validate_input(in_path)
-            require_extractable_text(in_path, args.allow_no_text)
-            pages = local_page_count(in_path)
+            file_bytes, file_name = in_path.read_bytes(), in_path.name
+            pages = check_input_pdf(file_bytes, args.allow_no_text)
         else:
             validate_remote_url(args.url)
             pages = None  # cannot count a remote file locally
@@ -382,15 +388,13 @@ async def main() -> None:
 
     headers = {"Authorization": f"Bearer {key}"}
     async with httpx.AsyncClient(timeout=180) as client:
-        if in_path:
-            file_bytes, file_name = in_path.read_bytes(), in_path.name
-        else:
+        if not in_path:
             try:
                 file_bytes, file_name = await fetch_remote_pdf(client, args.url)
+                pages = check_input_pdf(file_bytes, args.allow_no_text)
             except ValueError as e:
                 print(f"Error: {e}", file=sys.stderr)
                 sys.exit(EXIT_ERROR)
-            require_extractable_text(BytesIO(file_bytes), args.allow_no_text)
         files = {"file": (file_name, file_bytes, "application/pdf")}
         resp = await client.post(AUTOTAG_URL, headers=headers, files=files)
 
@@ -400,16 +404,12 @@ async def main() -> None:
                  "(16 Nov 2026) may have separate keys per API; check the dashboard.",
             402: "The account's usage is used up. Add funds to the wallet or wait for the reset.",
         }.get(resp.status_code, "")
-        print(f"Error: HTTP {resp.status_code}. {hint}\n{redact(resp.text, key)}", file=sys.stderr)
+        print(f"Error: HTTP {resp.status_code}. {hint}", file=sys.stderr)
         sys.exit(EXIT_ERROR)
 
     # A 2xx is not proof of a PDF: a proxy/gateway/WAF can return a 2xx HTML or JSON page.
-    ctype = resp.headers.get("content-type", "")
-    if not is_pdf_response(resp.content, ctype):
-        excerpt = redact(resp.text[:500], key) if resp.content[:1] in (b"{", b"<", b" ", b"\n") \
-            else f"<{len(resp.content)} bytes>"
-        print(f"Error: expected a PDF but the response was content-type '{ctype}'.\n{excerpt}",
-              file=sys.stderr)
+    if pdf_page_count(resp.content, strict=True) is None:
+        print("Error: response was not a readable PDF. Check usage before retrying.", file=sys.stderr)
         sys.exit(EXIT_ERROR)
 
     write_private(out_path, resp.content, args.overwrite)

@@ -75,6 +75,43 @@ def test_create_client_raises_when_extract_key_is_empty(monkeypatch):
         common.create_client()
 
 
+def test_output_recovery_on_failed_link(tmp_path, monkeypatch):
+    out = tmp_path / "parse.md"
+    common.prepare_output(out)
+
+    def fail_link(*args):
+        raise OSError("quota exceeded")
+
+    monkeypatch.setattr(common.os, "link", fail_link)
+    with pytest.raises(RuntimeError) as exc:
+        common.write_output(out, "private document")
+    [saved] = tmp_path.iterdir()
+    assert saved != out and str(saved) in str(exc.value)
+    assert saved.read_text(encoding="utf-8") == "private document"
+    assert "private document" not in str(exc.value)
+    with pytest.raises(ValueError, match="hard links"):
+        common.prepare_output(out)
+    assert list(tmp_path.iterdir()) == [saved]
+
+
+def test_incomplete_output_is_removed(tmp_path, monkeypatch):
+    def fail_sync(fd):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(common.os, "fsync", fail_sync)
+    with pytest.raises(OSError, match="disk full"):
+        common.write_output(tmp_path / "parse.md", "partial")
+    assert not list(tmp_path.iterdir())
+
+
+def test_successful_output_removes_staging_file(tmp_path):
+    out = tmp_path / "parse.md"
+    common.prepare_output(out)
+    common.write_output(out, "complete")
+    assert list(tmp_path.iterdir()) == [out]
+    assert out.read_text(encoding="utf-8") == "complete"
+
+
 def test_redact_replaces_key_everywhere():
     assert (
         common.redact("key-secret then key-secret again", "key-secret")

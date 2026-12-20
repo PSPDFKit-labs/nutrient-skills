@@ -208,11 +208,29 @@ def test_preflight_blocks_over_threshold_and_yes_proceeds():
     assert E.preflight(14, "understand", True) == (True, "")
 
 
-def test_preflight_unknown_pages_warns_and_proceeds():
-    ok, message = E.preflight(None, "understand", False)
+def test_preflight_requires_confirmation_only_for_unknown_or_high_cost():
+    assert E.preflight(1, "understand", False) == (True, "")
+    assert E.preflight(None, "understand", True) == (True, "")
 
-    assert ok is True
-    assert "cannot be pre-estimated" in message
+
+@pytest.mark.parametrize("source", ["url", "image.png", "unreadable.pdf"])
+def test_unknown_cost_stops_before_request(tmp_path, monkeypatch, capsys, source):
+    schema = _write_schema(tmp_path / "schema.json")
+    out = tmp_path / "out.json"
+    if source == "url":
+        args = ["--url", "https://example.test/invoice.pdf"]
+    else:
+        doc = tmp_path / source
+        doc.write_bytes(b"not a readable PDF")
+        args = ["--input", str(doc)]
+    monkeypatch.setattr(E, "_post", lambda *a, **kw: pytest.fail("unexpected request"))
+    monkeypatch.setenv("NUTRIENT_EXTRACT_API_KEY", "mock-key")
+    with pytest.raises(SystemExit) as exc:
+        E.main([*args, "--schema", str(schema), "--out", str(out), "--mode", "agentic"])
+    assert exc.value.code == 2
+    message = capsys.readouterr().err
+    assert "unknown" in message and "--yes" in message
+    assert not out.exists()
 
 
 def test_main_over_threshold_exits_two_before_network(
@@ -334,10 +352,11 @@ def test_local_request_wire_shape_safe_write_and_yes_proceeds(
         client.close()
 
     assert json.loads(out_path.read_text(encoding="utf-8")) == SUCCESS_RESPONSE
-    assert stat.S_IMODE(out_path.stat().st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(out_path.stat().st_mode) == 0o600
 
 
-def test_url_request_wire_shape_warns_and_proceeds(
+def test_url_request_wire_shape_with_confirmation(
     tmp_path,
     monkeypatch,
     capsys,
@@ -380,18 +399,19 @@ def test_url_request_wire_shape_warns_and_proceeds(
                 "--instructions",
                 "Extract the invoice number.",
                 "--store-run",
+                "--yes",
             ]
         )
     finally:
         client.close()
 
     captured = capsys.readouterr()
-    assert "cannot be pre-estimated" in captured.err
+    assert not captured.err
     assert "citations: present" in captured.out
     assert out_path.exists()
 
 
-def test_server_validation_error_is_surfaced_and_key_redacted(
+def test_server_error_only_reports_status_and_request_id(
     tmp_path,
     monkeypatch,
     capsys,
@@ -404,6 +424,7 @@ def test_server_validation_error_is_surfaced_and_key_redacted(
     def handler(_request):
         return httpx.Response(
             422,
+            headers={"x-request-id": "req_ABC-123"},
             text=(
                 '{"error":"validation_error",'
                 '"path":"schema.properties.deep","echo":"mock-secret-key"}'
@@ -417,6 +438,7 @@ def test_server_validation_error_is_surfaced_and_key_redacted(
                 [
                     "--url",
                     "https://example.test/invoice.pdf",
+                    "--yes",
                     "--schema",
                     str(schema_path),
                     "--out",
@@ -428,9 +450,9 @@ def test_server_validation_error_is_surfaced_and_key_redacted(
 
     assert exc_info.value.code == 1
     stderr = capsys.readouterr().err
-    assert "validation_error" in stderr
-    assert "schema.properties.deep" in stderr
-    assert "[REDACTED]" in stderr
+    assert "HTTP 422" in stderr and "req_ABC-123" in stderr
+    assert "validation_error" not in stderr
+    assert "schema.properties.deep" not in stderr
     assert key not in stderr
     assert not out_path.exists()
 
@@ -439,15 +461,15 @@ def test_server_validation_error_is_surfaced_and_key_redacted(
     ("response_factory", "expected_error"),
     [
         (
-            lambda key: httpx.Response(200, text=f"not-json {key}"),
+            lambda key: httpx.Response(200, text=f"not-json INV-42 {key}"),
             "was not valid JSON",
         ),
         (
-            lambda key: httpx.Response(200, json={"message": f"no output {key}"}),
+            lambda key: httpx.Response(200, json={"message": f"no output INV-42 {key}"}),
             "'output' object",
         ),
         (
-            lambda key: httpx.Response(200, json={"output": None, "echo": key}),
+            lambda key: httpx.Response(200, json={"output": None, "data": "INV-42", "echo": key}),
             "'output' object",
         ),
     ],
@@ -474,6 +496,7 @@ def test_malformed_2xx_responses_fail_without_writing(
                 [
                     "--url",
                     "https://example.test/invoice.pdf",
+                    "--yes",
                     "--schema",
                     str(schema_path),
                     "--out",
@@ -486,7 +509,8 @@ def test_malformed_2xx_responses_fail_without_writing(
     assert exc_info.value.code == 1
     stderr = capsys.readouterr().err
     assert expected_error in stderr
-    assert "[REDACTED]" in stderr
+    assert "HTTP 200" in stderr
+    assert "INV-42" not in stderr
     assert key not in stderr
     assert not out_path.exists()
 
@@ -515,6 +539,7 @@ def test_cli_missing_or_empty_key_exits_one(
         [
             "--url",
             "https://example.test/invoice.pdf",
+            "--yes",
             "--schema",
             schema_path,
             "--out",
@@ -602,7 +627,7 @@ def test_symlink_output_is_refused_before_network(
         )
 
     assert exc_info.value.code == 1
-    assert "refusing to follow symlink" in capsys.readouterr().err
+    assert "refusing to follow symlink" in capsys.readouterr().err.lower()
 
 
 def test_directory_output_is_refused_before_network(
@@ -637,12 +662,35 @@ def test_directory_output_is_refused_before_network(
 
 # --- regression tests for adversarial-review fixes (implementation review) ------------------
 def test_out_may_not_alias_input(tmp_path):
-    # P1-2: --out == --input would be O_TRUNC'd after a paid call, destroying the source.
     same = tmp_path / "doc.pdf"
-    same.write_bytes(b"%PDF-1.4 minimal")
-    with pytest.raises(SystemExit) as exc:
-        E._prepare_output(same, protected=[same])
-    assert exc.value.code == 1
+    same.write_bytes(b"original")
+    with pytest.raises(ValueError, match="already exists"):
+        E.prepare_output(same)
+    assert same.read_bytes() == b"original"
+
+
+def test_publish_race_retains_paid_result(tmp_path, monkeypatch):
+    schema = _write_schema(tmp_path / "schema.json")
+    out = tmp_path / "out.json"
+    monkeypatch.setenv("NUTRIENT_EXTRACT_API_KEY", "mock-key")
+
+    def handler(request):
+        out.write_bytes(b"other writer")
+        return httpx.Response(200, json=SUCCESS_RESPONSE)
+
+    client = _install_transport(monkeypatch, handler)
+    try:
+        with pytest.raises(RuntimeError) as error:
+            E.main(["--url", "https://example.test/doc.pdf", "--yes",
+                    "--schema", str(schema), "--out", str(out)])
+    finally:
+        client.close()
+    assert out.read_bytes() == b"other writer"
+    [recovered] = set(tmp_path.iterdir()) - {schema, out}
+    assert str(recovered) in str(error.value)
+    assert json.loads(recovered.read_text(encoding="utf-8")) == SUCCESS_RESPONSE
+    if os.name == "posix":
+        assert recovered.stat().st_mode & 0o077 == 0
 
 
 def test_schema_size_measured_as_utf8_not_ascii_escaped(tmp_path):
@@ -661,14 +709,6 @@ def test_load_schema_rejects_non_finite_constants(tmp_path):
     bad.write_text('{"type": "object", "x": NaN}', encoding="utf-8")
     with pytest.raises(ValueError):
         E.load_schema(bad)
-
-
-def test_yes_silences_unknown_page_warning():
-    # P2-2: --yes silences the unknown-page note; without it, the note is emitted.
-    ok, msg = E.preflight(None, "understand", yes=True)
-    assert ok is True and msg == ""
-    ok2, msg2 = E.preflight(None, "understand", yes=False)
-    assert ok2 is True and "unknown" in msg2
 
 
 def test_key_redacted_on_network_exception(tmp_path, monkeypatch, capsys):
