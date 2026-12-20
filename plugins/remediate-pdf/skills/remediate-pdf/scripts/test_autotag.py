@@ -111,11 +111,16 @@ def test_redact_removes_key():
     assert "pdf_live_secret" not in out and "[REDACTED]" in out
 
 
-def test_recoverable_xref_offset_is_accepted_only_on_input():
-    original = FIXTURE.read_bytes()
+def _shift_xref(original):
     shifted = re.sub(rb"(startxref\s+)(\d+)",
                      lambda match: match[1] + str(int(match[2]) + 1).encode(), original)
     assert shifted != original
+    return shifted
+
+
+def test_recoverable_xref_offset_is_accepted_only_on_input():
+    original = FIXTURE.read_bytes()
+    shifted = _shift_xref(original)
     assert A.pdf_page_count(shifted, strict=True) is None
     with tempfile.TemporaryDirectory() as d:
         pdf = Path(d) / "scanner.pdf"
@@ -133,6 +138,60 @@ def test_recoverable_xref_offset_is_accepted_only_on_input():
         post.assert_awaited_once()
         assert post.await_args.kwargs["files"]["file"][1] == shifted
         assert output.read_bytes() == original
+
+
+def _reject_response(output, data):
+    client = AsyncMock()
+    post = client.__aenter__.return_value.post
+    post.return_value = httpx.Response(200, content=data, headers={"Content-Type": "application/pdf"})
+    argv = ["autotag.py", "--input", str(FIXTURE), "--output", str(output), "--overwrite"]
+    stderr = io.StringIO()
+    with (
+        patch.dict(os.environ, {"NUTRIENT_ACCESSIBILITY_API_KEY": "review_dummy"}),
+        patch.object(sys, "argv", argv),
+        patch.object(httpx, "AsyncClient", return_value=client),
+        redirect_stderr(stderr),
+    ):
+        try:
+            asyncio.run(A.main())
+            assert False, "expected rejection before publishing the response"
+        except SystemExit as exc:
+            assert exc.code == A.EXIT_ERROR
+    post.assert_awaited_once()
+    return stderr.getvalue()
+
+
+def test_recoverable_response_kept_private_and_separate_from_requested_output():
+    shifted = _shift_xref(FIXTURE.read_bytes())
+    with tempfile.TemporaryDirectory() as d:
+        output = Path(d) / "tagged.pdf"
+        output.write_bytes(b"previous result")
+        message = _reject_response(output, shifted)
+        assert output.read_bytes() == b"previous result"
+        [copy] = set(Path(d).iterdir()) - {output}
+        assert copy.read_bytes() == shifted
+        assert "Unverified" in message and str(copy) in message and "do not resubmit" in message
+        if os.name == "posix":
+            assert copy.stat().st_mode & 0o077 == 0
+
+
+def test_unreadable_response_is_not_saved_or_logged():
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, IndirectObject, NameObject
+
+    with tempfile.TemporaryDirectory() as d:
+        output = Path(d) / "tagged.pdf"
+        for as_array in (False, True):
+            writer = PdfWriter()
+            writer.add_blank_page(72, 72)  # Check every page, not just the first.
+            page = writer.add_blank_page(72, 72)
+            missing = IndirectObject(987, 0, writer)
+            page[NameObject("/Contents")] = ArrayObject([missing]) if as_array else missing
+            buf = io.BytesIO()
+            writer.write(buf)
+            assert "not a readable PDF" in _reject_response(output, buf.getvalue())
+        assert "private-data" not in _reject_response(output, b"<html>private-data</html>")
+        assert not list(Path(d).iterdir())
 
 
 def test_invalid_pdf_rejected_even_when_text_check_is_disabled():

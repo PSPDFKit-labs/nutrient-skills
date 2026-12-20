@@ -581,6 +581,13 @@ def test_cli_requires_exactly_one_input_or_url(tmp_path, source_args):
     assert "exactly one of --input or --url" in result.stderr
 
 
+def test_exit_two_for_missing_schema_is_not_cost_confirmation():
+    result = _run_cli(["--url", "https://example.test/invoice.pdf", "--out", "out.json"])
+    assert result.returncode == 2
+    assert "required: --schema" in result.stderr
+    assert "cost" not in result.stderr.lower()
+
+
 def test_cli_missing_input_file_exits_one(tmp_path):
     schema_path = _write_schema(tmp_path / "schema.json")
     missing_path = tmp_path / "missing.pdf"

@@ -94,6 +94,36 @@ def test_output_recovery_on_failed_link(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == [saved]
 
 
+def test_preflight_checks_actual_destination_and_preserves_collision(tmp_path, monkeypatch):
+    existing = []
+
+    def collide(source, dest):
+        assert source.parent == dest.parent == tmp_path
+        dest.write_bytes(b"someone else's file")
+        existing.append(dest)
+        raise FileExistsError
+
+    monkeypatch.setattr(common.os, "link", collide)
+    with pytest.raises(ValueError, match="hard links"):
+        common.prepare_output(tmp_path / "result.json")
+    assert list(tmp_path.iterdir()) == existing
+    assert existing[0].read_bytes() == b"someone else's file"
+
+
+def test_cleanup_error_after_success_warns_without_failing(tmp_path, monkeypatch, capsys):
+    out = tmp_path / "parse.md"
+
+    def deny_cleanup(path):
+        raise PermissionError
+
+    monkeypatch.setattr(common.os, "unlink", deny_cleanup)
+    common.write_output(out, "complete")
+    [leftover] = set(tmp_path.iterdir()) - {out}
+    assert leftover.samefile(out) and out.read_text(encoding="utf-8") == "complete"
+    warning = capsys.readouterr().err
+    assert str(out) in warning and str(leftover) in warning and "Do not retry" in warning
+
+
 def test_incomplete_output_is_removed(tmp_path, monkeypatch):
     def fail_sync(fd):
         raise OSError("disk full")

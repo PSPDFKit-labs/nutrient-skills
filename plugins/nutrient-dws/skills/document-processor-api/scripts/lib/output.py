@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import sys
 import tempfile
 import zipfile
 from contextlib import contextmanager
@@ -39,10 +40,15 @@ def preflight(*paths: Path) -> None:
     for directory in dict.fromkeys(path.parent for path in paths):
         try:
             directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=directory) as probe:
-                source = Path(probe) / "source"
-                source.touch()
-                os.link(source, Path(probe) / "link")
+            # A child directory can have different permissions from the output parent.
+            with tempfile.NamedTemporaryFile(dir=directory, delete=False) as probe:
+                source = Path(probe.name)
+            try:
+                link = source.with_name(source.name + ".link")
+                os.link(source, link)
+                link.unlink()  # Only remove a link we successfully created.
+            finally:
+                source.unlink()
         except (OSError, NotImplementedError, AttributeError):
             raise UserError("Output requires a writable filesystem with hard links.") from None
 
@@ -68,7 +74,11 @@ def staging(target: Path):
         raise UserError(
             f"Cannot publish output. Recover the completed file at {staged} instead of retrying."
         ) from None
-    staged.unlink()
+    try:
+        staged.unlink(missing_ok=True)
+    except OSError:
+        print(f"Warning: saved {target}; remove the leftover link at {staged}. Do not retry.",
+              file=sys.stderr)
     print(f"Wrote {target}")
 
 

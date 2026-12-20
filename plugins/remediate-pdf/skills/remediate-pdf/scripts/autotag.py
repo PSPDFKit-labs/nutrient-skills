@@ -101,15 +101,36 @@ def validate_remote_url(url: str) -> None:
             raise ValueError(f"--url resolves to a non-public address ({info[4][0]}); refused")
 
 
-def pdf_page_count(content: bytes, *, strict: bool) -> int | None:
-    """Allow recoverable input defects, but check the API's generated PDF strictly."""
+def readable_page_contents(page) -> bool:
+    """Blank pages may omit /Contents. Every referenced stream must resolve and decode."""
+    from pypdf.generic import ArrayObject, NullObject, StreamObject
+
+    contents = page.get("/Contents")
+    if contents is None or isinstance(contents, NullObject):
+        return True
+    contents = contents.get_object()
+    # pypdf's tolerant mode can silently skip a missing object in a stream array.
+    for item in contents if isinstance(contents, ArrayObject) else [contents]:
+        stream = item.get_object() if item is not None else None
+        if not isinstance(stream, StreamObject):
+            return False
+        stream.get_data()
+    return True
+
+
+def pdf_page_count(content: bytes, *, strict: bool, check_contents: bool = False) -> int | None:
+    """Count readable pages, optionally checking the generated PDF's content streams."""
     from pypdf import PdfReader
 
     # Parser warnings can include arbitrary fragments of the document.
     logging.getLogger("pypdf").setLevel(logging.ERROR)
     try:
         reader = PdfReader(BytesIO(content), strict=strict)
-        return None if reader.is_encrypted else len(reader.pages) or None
+        if reader.is_encrypted or not len(reader.pages):
+            return None
+        if check_contents and not all(readable_page_contents(page) for page in reader.pages):
+            return None
+        return len(reader.pages)
     except Exception:
         return None
 
@@ -247,6 +268,18 @@ def write_private(path: Path, data: bytes, overwrite: bool) -> None:
         os.replace(temp_name, path)
     finally:
         Path(temp_name).unlink(missing_ok=True)
+
+
+def save_unverified_pdf(directory: Path, data: bytes) -> Path:
+    """Keep a recoverable response separate from the requested, strictly checked output."""
+    fd, name = tempfile.mkstemp(dir=directory, prefix="autotag-unverified-", suffix=".pdf")
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    return Path(name)
 
 
 def secrets_from_env() -> list[str]:
@@ -408,8 +441,13 @@ async def main() -> None:
         sys.exit(EXIT_ERROR)
 
     # A 2xx is not proof of a PDF: a proxy/gateway/WAF can return a 2xx HTML or JSON page.
-    if pdf_page_count(resp.content, strict=True) is None:
-        print("Error: response was not a readable PDF. Check usage before retrying.", file=sys.stderr)
+    if pdf_page_count(resp.content, strict=True, check_contents=True) is None:
+        if pdf_page_count(resp.content, strict=False, check_contents=True) is not None:
+            recovery = save_unverified_pdf(out_path.parent, resp.content)
+            print(f"Error: PDF failed strict checks. Unverified copy saved at {recovery}. "
+                  "Inspect it before use; do not resubmit.", file=sys.stderr)
+        else:
+            print("Error: response was not a readable PDF. Check usage before retrying.", file=sys.stderr)
         sys.exit(EXIT_ERROR)
 
     write_private(out_path, resp.content, args.overwrite)

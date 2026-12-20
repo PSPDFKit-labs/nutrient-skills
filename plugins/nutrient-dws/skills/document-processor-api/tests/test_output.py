@@ -1,5 +1,6 @@
 """Offline Processor publication checks. Run with python tests/test_output.py."""
 
+import io
 import os
 import sys
 import tempfile
@@ -45,10 +46,33 @@ class OutputTests(unittest.TestCase):
 
     def test_preflight_checks_secondary_volume(self):
         secondary = self.target.parent / "other" / "plain.txt"
-        with patch.object(os, "link", side_effect=[None, OSError("unsupported")]):
+        real_link = os.link
+
+        def link(source, dest):
+            self.assertEqual(source.parent, dest.parent)
+            if dest.parent == secondary.parent:
+                raise PermissionError("cannot link in this directory")
+            real_link(source, dest)
+
+        with patch.object(os, "link", side_effect=link):
             with self.assertRaisesRegex(UserError, "hard links"):
                 preflight(self.target, secondary)
+        self.assertEqual(list(self.target.parent.iterdir()), [secondary.parent])
         self.assertEqual(list(secondary.parent.iterdir()), [])
+
+    def test_cleanup_warning_after_successful_publication(self):
+        with (
+            patch.object(Path, "unlink", side_effect=PermissionError),
+            patch.object(sys, "stderr", new_callable=io.StringIO) as err,
+            patch.object(sys, "stdout", new_callable=io.StringIO) as out,
+        ):
+            with staging(self.target) as staged:
+                staged.write_bytes(b"complete")
+        self.assertEqual(self.target.read_bytes(), b"complete")
+        self.assertTrue(staged.samefile(self.target))
+        self.assertIn(f"Wrote {self.target}", out.getvalue())
+        self.assertIn(str(staged), err.getvalue())
+        self.assertIn("Do not retry", err.getvalue())
 
 
 if __name__ == "__main__":
