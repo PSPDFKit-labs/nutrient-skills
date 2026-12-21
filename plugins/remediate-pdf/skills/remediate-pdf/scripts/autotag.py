@@ -137,25 +137,36 @@ def _flate_size(data: bytes, limit: int) -> int:
 
 def _stream_filters(stream) -> list[str]:
     """Allow at most one ASCII wrapper and one compressor, without predictor transforms."""
-    from pypdf.generic import ArrayObject, DictionaryObject, NullObject
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NullObject
 
-    filters = stream.get("/Filter", NullObject()).get_object()
-    if isinstance(filters, NullObject):
+    if "/Filter" not in stream:
         return []
-    filters = filters if isinstance(filters, ArrayObject) else [filters]
-    if not 1 <= len(filters) <= 2:
+    # pypdf resolves the outer reference, but not individual names in a filter
+    # array. Only a missing /Filter means plain bytes to its decoder.
+    filters = stream["/Filter"]
+    filter_array = isinstance(filters, ArrayObject)
+    filters = filters if filter_array else [filters]
+    if not 1 <= len(filters) <= 2 or not all(isinstance(name, NameObject) for name in filters):
         raise _Unverified
-    params = stream.get("/DecodeParms", NullObject()).get_object()
-    entries = params if isinstance(params, ArrayObject) else [params]
-    if len(entries) > len(filters):
-        raise _Unverified
+    # Omitted parameters default to every filter. With explicit parameters pypdf
+    # zips the two lists, so a short array silently skips the remaining filters.
+    entries = []
+    if "/DecodeParms" in stream:
+        # Match the raw shape pypdf sees: an indirect array is treated as one
+        # parameter, not expanded into entries for the whole chain.
+        params = stream.raw_get("/DecodeParms")
+        if filter_array != isinstance(params, ArrayObject):
+            raise _Unverified
+        entries = params if filter_array else [params]
+        if len(entries) != len(filters):
+            raise _Unverified
     for entry in entries:
         entry = entry.get_object()
         if isinstance(entry, NullObject):
             continue
         if not isinstance(entry, DictionaryObject) or entry.get("/Predictor", 1) != 1:
             raise _Unverified
-    return [name.get_object() for name in filters]
+    return filters
 
 
 def _stream_size(stream, limit: int) -> int:

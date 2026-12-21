@@ -250,6 +250,63 @@ def test_complete_and_empty_flate_streams_publish_without_caching_decoded_pages(
     assert all(ref.get_object().decoded_self is None for ref in reader.pages[1]["/Contents"])
 
 
+def test_filter_references_match_reader_decoding():
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import NameObject, NullObject
+
+    for case in ("null", "indirect null", "indirect name in array", "indirect array"):
+        writer = PdfWriter()
+        writer.append(FIXTURE)
+        stream = writer.pages[0]["/Contents"]
+        key = NameObject("/Filter")
+        if case == "null":
+            stream[key] = NullObject()
+        elif case == "indirect null":
+            stream[key] = writer._add_object(NullObject())
+        elif case == "indirect name in array":
+            stream[key][1] = writer._add_object(NameObject("/FlateDecode"))
+        else:
+            stream[key] = writer._add_object(stream[key])
+        buf = io.BytesIO()
+        writer.write(buf)
+        data = buf.getvalue()
+        if case == "indirect array":
+            assert A.check_response_pdf(data) is A.PdfCheck.VERIFIED
+            assert PdfReader(io.BytesIO(data), strict=True).pages[0].extract_text().strip()
+        else:
+            _assert_recovered(data)
+
+
+def test_filter_parameters_must_match_each_decoding_step():
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NullObject
+
+    # The sample uses ASCII85 followed by Flate. pypdf pairs filters and parameters
+    # with zip(), so a short array leaves compressed bytes where text should be.
+    matching = ArrayObject([NullObject(), NullObject()])
+    for params, verified in (
+        (None, True), (matching, True), (ArrayObject(), False),
+        (ArrayObject([NullObject()]), False), (ArrayObject([NullObject()] * 3), False),
+        (DictionaryObject(), False), (NullObject(), False), ("indirect", False),
+    ):
+        writer = PdfWriter()
+        writer.append(FIXTURE)
+        stream = writer.pages[0]["/Contents"]
+        assert stream["/Filter"] == ["/ASCII85Decode", "/FlateDecode"]
+        if params == "indirect":
+            params = writer._add_object(ArrayObject([NullObject(), NullObject()]))
+        if params is not None:
+            stream[NameObject("/DecodeParms")] = params
+        buf = io.BytesIO()
+        writer.write(buf)
+        data = buf.getvalue()
+        if verified:
+            assert A.check_response_pdf(data) is A.PdfCheck.VERIFIED
+            assert PdfReader(io.BytesIO(data), strict=True).pages[0].extract_text().strip()
+        else:
+            _assert_recovered(data)
+
+
 def test_unsupported_and_oversized_wrappers_are_preserved_not_published():
     data = _pdf_with_streams([zlib.compress(b"q Q")], ascii85=True)
     assert A.check_response_pdf(data) is A.PdfCheck.VERIFIED
