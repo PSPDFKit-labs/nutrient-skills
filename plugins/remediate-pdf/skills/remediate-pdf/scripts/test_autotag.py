@@ -9,12 +9,14 @@ Run: `python3 test_autotag.py`
 """
 
 import asyncio
+import base64
 import io
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import zlib
 from contextlib import redirect_stderr
 from pathlib import Path
 from types import SimpleNamespace
@@ -121,7 +123,7 @@ def _shift_xref(original):
 def test_recoverable_xref_offset_is_accepted_only_on_input():
     original = FIXTURE.read_bytes()
     shifted = _shift_xref(original)
-    assert A.pdf_page_count(shifted, strict=True) is None
+    assert A.check_response_pdf(shifted) is A.PdfCheck.UNVERIFIED
     with tempfile.TemporaryDirectory() as d:
         pdf = Path(d) / "scanner.pdf"
         pdf.write_bytes(shifted)
@@ -140,7 +142,7 @@ def test_recoverable_xref_offset_is_accepted_only_on_input():
         assert output.read_bytes() == original
 
 
-def _reject_response(output, data):
+def _run_response(output, data, *, expect_success=False):
     client = AsyncMock()
     post = client.__aenter__.return_value.post
     post.return_value = httpx.Response(200, content=data, headers={"Content-Type": "application/pdf"})
@@ -154,25 +156,169 @@ def _reject_response(output, data):
     ):
         try:
             asyncio.run(A.main())
-            assert False, "expected rejection before publishing the response"
+            assert expect_success, "unexpected publication of an unchecked response"
         except SystemExit as exc:
-            assert exc.code == A.EXIT_ERROR
+            assert not expect_success and exc.code == A.EXIT_ERROR, stderr.getvalue()
     post.assert_awaited_once()
+    if expect_success:
+        assert output.read_bytes() == data
     return stderr.getvalue()
 
 
-def test_recoverable_response_kept_private_and_separate_from_requested_output():
-    shifted = _shift_xref(FIXTURE.read_bytes())
+def _assert_recovered(data):
     with tempfile.TemporaryDirectory() as d:
         output = Path(d) / "tagged.pdf"
         output.write_bytes(b"previous result")
-        message = _reject_response(output, shifted)
+        message = _run_response(output, data)
         assert output.read_bytes() == b"previous result"
         [copy] = set(Path(d).iterdir()) - {output}
-        assert copy.read_bytes() == shifted
+        assert copy.read_bytes() == data
         assert "Unverified" in message and str(copy) in message and "do not resubmit" in message
+        assert "private-data" not in message
         if os.name == "posix":
             assert copy.stat().st_mode & 0o077 == 0
+
+
+def test_recoverable_response_kept_private_and_separate_from_requested_output():
+    _assert_recovered(_shift_xref(FIXTURE.read_bytes()))
+
+
+def _pdf_with_streams(*pages, ascii85=False):
+    """Each page has one or more already-compressed content streams."""
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, EncodedStreamObject, NameObject
+
+    writer = PdfWriter()
+    for streams in pages:
+        page = writer.add_blank_page(72, 72)
+        refs = ArrayObject()
+        for data in streams:
+            stream = EncodedStreamObject()
+            stream[NameObject("/Filter")] = NameObject("/FlateDecode")
+            if ascii85:
+                stream[NameObject("/Filter")] = ArrayObject([
+                    NameObject("/ASCII85Decode"), NameObject("/FlateDecode")
+                ])
+                data = base64.a85encode(data) + b"~>"
+            stream._data = data  # Already encoded; set_data would compress it again.
+            refs.append(writer._add_object(stream))
+        page[NameObject("/Contents")] = refs[0] if len(refs) == 1 else refs
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def test_blank_pages_accept_direct_and_indirect_null_but_not_null_array_entries():
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, NameObject, NullObject
+
+    writer = PdfWriter()
+    writer.append(FIXTURE)
+    writer.add_blank_page(72, 72)
+    writer.add_blank_page(72, 72)[NameObject("/Contents")] = NullObject()
+    page = writer.add_blank_page(72, 72)
+    blank = writer._add_object(NullObject())
+    page[NameObject("/Contents")] = blank
+    buf = io.BytesIO()
+    writer.write(buf)
+    with tempfile.TemporaryDirectory() as d:
+        _run_response(Path(d) / "result.pdf", buf.getvalue(), expect_success=True)
+    page[NameObject("/Contents")] = ArrayObject([blank])
+    buf = io.BytesIO()
+    writer.write(buf)
+    assert A.check_response_pdf(buf.getvalue()) is A.PdfCheck.INVALID
+
+
+def test_damaged_flate_never_published_even_in_arrays_or_filter_chains():
+    good = zlib.compress(b"BT (Invoice) Tj ET")
+    for damaged in (b"not compressed", b"", good[:12], good[:-1], good[:-1] + bytes([good[-1] ^ 1])):
+        _assert_recovered(_pdf_with_streams([damaged]))
+        _assert_recovered(_pdf_with_streams([good], [good, damaged], ascii85=True))
+
+
+def test_complete_and_empty_flate_streams_publish_without_caching_decoded_pages():
+    from pypdf import PdfReader
+
+    empty = zlib.compress(b"")
+    good = zlib.compress(b"q Q\n" * 40000)
+    data = _pdf_with_streams([good], [good, empty])
+    with tempfile.TemporaryDirectory() as d:
+        _run_response(Path(d) / "result.pdf", data, expect_success=True)
+    reader = PdfReader(io.BytesIO(data), strict=True)
+    A.check_page_contents(reader.pages)
+    assert reader.pages[0]["/Contents"].decoded_self is None
+    assert all(ref.get_object().decoded_self is None for ref in reader.pages[1]["/Contents"])
+
+
+def test_unsupported_and_oversized_wrappers_are_preserved_not_published():
+    data = _pdf_with_streams([zlib.compress(b"q Q")], ascii85=True)
+    assert A.check_response_pdf(data) is A.PdfCheck.VERIFIED
+    with patch.object(A, "MAX_ASCII_BYTES", 4):
+        _assert_recovered(data)
+    _assert_recovered(data.replace(b"/ASCII85Decode", b"/UnknownFilter"))
+    _assert_recovered(data.replace(b"~>", b"!!"))
+
+
+def test_plain_and_hex_wrapped_streams_respect_the_same_decoded_limit():
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, DecodedStreamObject, NameObject
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(72, 72)
+    plain = DecodedStreamObject()
+    plain.set_data(b"q ")
+    wrapped = DecodedStreamObject()
+    wrapped.set_data(zlib.compress(b"Q ").hex().encode() + b">")
+    wrapped[NameObject("/Filter")] = ArrayObject([NameObject("/ASCIIHexDecode"), NameObject("/FlateDecode")])
+    page[NameObject("/Contents")] = ArrayObject([writer._add_object(plain), writer._add_object(wrapped)])
+    buf = io.BytesIO()
+    writer.write(buf)
+    data = buf.getvalue()
+    assert A.check_response_pdf(data) is A.PdfCheck.VERIFIED
+    with patch.object(A, "MAX_CONTENT_BYTES", 3):
+        _assert_recovered(data)
+
+
+def test_per_stream_and_document_limits_preserve_unverified_response():
+    data = zlib.compress(b"q Q\n" * 4)
+    with patch.object(A, "MAX_STREAM_BYTES", 15):
+        _assert_recovered(_pdf_with_streams([data]))
+    with patch.object(A, "MAX_CONTENT_BYTES", 32):
+        assert A.check_response_pdf(_pdf_with_streams([data, data])) is A.PdfCheck.VERIFIED
+        _assert_recovered(_pdf_with_streams([data, data], [data]))
+
+
+def test_parser_limit_is_not_a_reason_to_discard_a_paid_pdf():
+    from pypdf.errors import LimitReachedError
+
+    with patch.object(A, "check_page_contents", side_effect=LimitReachedError("private-data")):
+        _assert_recovered(FIXTURE.read_bytes())
+
+
+def test_owner_restricted_pdf_refused_before_upload_and_recovered_on_response():
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.append(FIXTURE)
+    writer.encrypt(user_password="", owner_password="synthetic-owner")
+    buf = io.BytesIO()
+    writer.write(buf)
+    with tempfile.TemporaryDirectory() as d:
+        pdf = Path(d) / "protected.pdf"
+        pdf.write_bytes(buf.getvalue())
+        stderr = io.StringIO()
+        with (
+            patch.dict(os.environ, {"NUTRIENT_ACCESSIBILITY_API_KEY": "review_dummy"}),
+            patch.object(sys, "argv", ["autotag.py", "--input", str(pdf), "--allow-no-text"]),
+            patch.object(httpx, "AsyncClient", side_effect=AssertionError("unexpected HTTP client")),
+            redirect_stderr(stderr),
+        ):
+            try:
+                asyncio.run(A.main())
+                assert False, "expected rejection before upload"
+            except SystemExit as exc:
+                assert exc.code == A.EXIT_ERROR and "even if" in stderr.getvalue()
+    _assert_recovered(buf.getvalue())
 
 
 def test_unreadable_response_is_not_saved_or_logged():
@@ -189,8 +335,8 @@ def test_unreadable_response_is_not_saved_or_logged():
             page[NameObject("/Contents")] = ArrayObject([missing]) if as_array else missing
             buf = io.BytesIO()
             writer.write(buf)
-            assert "not a readable PDF" in _reject_response(output, buf.getvalue())
-        assert "private-data" not in _reject_response(output, b"<html>private-data</html>")
+            assert "not a readable PDF" in _run_response(output, buf.getvalue())
+        assert "private-data" not in _run_response(output, b"<html>private-data</html>")
         assert not list(Path(d).iterdir())
 
 
@@ -205,7 +351,7 @@ def test_invalid_pdf_rejected_even_when_text_check_is_disabled():
     encrypted = io.BytesIO()
     writer.write(encrypted)
     for data in (b"%PDF-1.7\n...", b"<html>gateway</html>", empty.getvalue(), encrypted.getvalue()):
-        assert A.pdf_page_count(data, strict=True) is None
+        assert A.check_response_pdf(data) is A.PdfCheck.INVALID
         try:
             A.check_input_pdf(data, allow_no_text=True)
             assert False, "expected unreadable, empty or encrypted input to be refused"

@@ -35,11 +35,24 @@ binary PDF bytes**. Check media type and a plausible `%PDF-` header, then confir
 opens and preserves the content. The header alone isn't proof of PDF integrity. Don't parse
 the response as JSON or assume a tagged copy passed validation.
 
-`autotag.py` uploads multipart `file`. Its response guard accepts a 2xx with PDF magic **or**
-PDF content type, so inspect questionable output before using it. Default local output:
-`<input-stem>-tagged.pdf`. The helper checks for extractable text somewhere in the file, not
-on every relevant page. Auto-tagging doesn't OCR scans, and validation may not detect missing
-text. For remediation, prepare those pages first. For check-only, leave the input unchanged.
+`autotag.py` uploads multipart `file` and requires an unencrypted input, even if an owner-restricted
+PDF opens without a password. For a 2xx response the helper checks the PDF itself:
+
+- A strict parse and bounded page content checks must pass before it writes the requested file
+  (default `<input-stem>-tagged.pdf`). This doesn't verify visual fidelity or PDF/UA compliance.
+- If the PDF needs parser recovery, opens with encryption, has uncertain stream data or exceeds
+  verification limits, the helper saves a separate private **unverified** copy and exits 1.
+  Inspect it locally. Don't repeat the POST or mistake an older output for the new copy.
+- Non-PDF bodies, pageless documents and broken page content references are rejected without
+  publishing a file. Check usage before considering another request.
+
+The local checks cover plain and Flate-compressed page content, optionally wrapped in ASCII85
+or ASCIIHex. Other encodings and non-default predictors require separate inspection. The local
+limits are 75 MB per decoded stream, 150 MiB across page contents and 1 MiB per ASCII wrapper.
+
+The helper checks for extractable text somewhere in the input, not on every relevant page.
+Auto-tagging doesn't OCR scans, and validation may not detect missing text. For remediation,
+prepare those pages first. For check-only, leave the input unchanged.
 
 ### Validate: `POST https://api.nutrient.io/accessibility/validate_pdfua`
 
