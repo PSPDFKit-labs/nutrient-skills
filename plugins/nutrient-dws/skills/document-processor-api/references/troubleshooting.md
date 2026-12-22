@@ -11,6 +11,7 @@ existing, sanitized evidence, not a new submission.
 | Missing client methods or `nutrient_dws.builder` | Check for an outdated script or copy of the template. Use the current [script launcher](../SKILL.md#run-a-one-shot-task) with its declared 5.x dependencies. Help alone doesn't test dispatch. |
 | Copied template can't import `lib` | Supply the installed skill's absolute `SKILL_DIR` to the [temporary copy](workflow-recipes.md#temporary-python-workflow-for-one-off-work). |
 | Wrong paths, extra input, missing output | Resolve from the caller's directory. Check absolute paths, commas in merge inputs, output permissions, hard-link support and collisions, including secondary outputs. Never remove an existing file to force a retry. |
+| Cannot publish output | Recover the completed file at the reported path in the private output directory. Move it to a new name without replacing an existing file. Don't resubmit. |
 | Unexpected response type or invalid artifact | Check the requested format, single image versus ZIP, size budget and actual media type. A legacy `'buffer'` error on text conversion also occurs after dispatch. Recover any retained response first. |
 | Some split results missing | The first failure stops the sequence. Keep completed files and reconcile the uncertain range. Don't repeat the whole batch. |
 | App fails but direct request works | Compare the actual authorized input versions, multipart field names, proxy limits, timeouts, storage writes and download permissions. Keep auth and CSRF controls intact. |

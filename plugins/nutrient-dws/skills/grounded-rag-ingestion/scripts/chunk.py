@@ -24,6 +24,7 @@ Usage:
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import sys
@@ -41,21 +42,20 @@ HIGH_MODE_ELEMENT_TYPES = ("keyValueRegion", "formula")
 # --------------------------------------------------------------------------------------------
 # Locate the sibling skill's SDK 5 Parse implementation.
 # --------------------------------------------------------------------------------------------
-def _extraction_scripts_dir() -> Path:
-    """Resolve the document-extraction-api skill's scripts/ directory.
-
-    Honors PARSE_SCRIPT_PATH when set; otherwise assumes the sibling-skill layout
-    (../document-extraction-api/scripts relative to this file).
-    """
-    override = os.environ.get("PARSE_SCRIPT_PATH")
-    if override:
-        return Path(override)
-    return Path(__file__).resolve().parent.parent.parent / "document-extraction-api" / "scripts"
+def _bundled_scripts() -> Path:
+    # Standalone copies (e.g. /app/chunk.py) may have no sibling skill directory.
+    parents = Path(__file__).resolve().parents
+    if len(parents) < 3:
+        raise RuntimeError(
+            "No bundled document-extraction-api skill. Install nutrient-dws or set "
+            "PARSE_SCRIPT_PATH to the current extraction skill's scripts/ directory."
+        )
+    return parents[2] / "document-extraction-api" / "scripts"
 
 
 def _import_extraction():
-    """Load Parse and its output writer from the installed extraction skill."""
-    scripts_dir = _extraction_scripts_dir()
+    """Load Parse from the requested extraction skill, which may be an older release."""
+    scripts_dir = Path(os.environ.get("PARSE_SCRIPT_PATH") or _bundled_scripts())
     if not (scripts_dir / "lib" / "common.py").exists():
         raise RuntimeError(
             "document-extraction-api skill not found at expected path: "
@@ -66,6 +66,28 @@ def _import_extraction():
     from lib import common
 
     return common
+
+
+def _output_writer(extraction):
+    """Never fall back to a legacy writer that discards completed results on collision."""
+    def supports_recovery(module):
+        return all(callable(getattr(module, name, None)) for name in ("prepare_output", "write_output"))
+
+    if supports_recovery(extraction):
+        return extraction
+    # An older PARSE_SCRIPT_PATH can still supply parse_document. Load our sibling
+    # by filename so the override's cached lib.common cannot shadow the safe writer.
+    path = _bundled_scripts() / "lib" / "common.py"
+    if path.is_file():
+        spec = importlib.util.spec_from_file_location("_rag_output", path)
+        bundled = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bundled)
+        if supports_recovery(bundled):
+            return bundled
+    raise RuntimeError(
+        "File output requires the updated document-extraction-api helpers. "
+        "Update nutrient-dws or point PARSE_SCRIPT_PATH to its current scripts/ directory."
+    )
 
 
 # --------------------------------------------------------------------------------------------
@@ -527,7 +549,8 @@ def main() -> None:
     extraction = _import_extraction()
     out_path = None if args.out == "-" else Path(args.out)
     if out_path is not None:
-        extraction.prepare_parse_output(out_path)
+        writer = _output_writer(extraction)
+        writer.prepare_output(out_path)
     response = extraction.parse_document(input_path, mode=args.mode, output_format="spatial")
 
     # Credit usage to stderr (R14) — numeric cost only, never the key.
@@ -570,7 +593,7 @@ def main() -> None:
     if out_path is None:
         sys.stdout.write(lines + ("\n" if lines else ""))
     else:
-        extraction.write_parse_output(out_path, lines + ("\n" if lines else ""))
+        writer.write_output(out_path, lines + ("\n" if lines else ""))
         print(f"Wrote {len(chunks)} chunk(s) to {args.out}", file=sys.stderr)
 
 

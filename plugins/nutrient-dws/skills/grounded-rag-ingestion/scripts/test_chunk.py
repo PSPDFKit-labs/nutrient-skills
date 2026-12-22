@@ -282,6 +282,83 @@ def _run(args, env_extra=None):
                           capture_output=True, text=True, env=env)
 
 
+def test_legacy_parse_override_uses_safe_bundled_writer():
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        lib = root / "lib"
+        lib.mkdir()
+        (lib / "__init__.py").touch()
+        (lib / "common.py").write_text(
+            'def parse_document(path, **kwargs):\n'
+            '    path.with_suffix(".called").touch(exist_ok=False)\n'
+            '    return {"output": {"elements": [{"type": "paragraph", "text": "from override"}]}}\n'
+            'def prepare_parse_output(*args): raise AssertionError("legacy preflight")\n'
+            'def write_parse_output(*args): raise AssertionError("legacy write")\n',
+            encoding="utf-8",
+        )
+        src = root / "input.txt"
+        src.write_text("sample", encoding="utf-8")
+        marker = src.with_suffix(".called")
+        out = root / "out.jsonl"
+        args = ["--input", str(src), "--out", str(out), "--yes"]
+        env = {"PARSE_SCRIPT_PATH": str(root), "NUTRIENT_EXTRACT_API_KEY": "dummy"}
+        out.write_bytes(b"old")
+        result = _run(args, env)
+        assert result.returncode == 1 and "already exists" in result.stderr, result.stderr
+        assert not marker.exists() and out.read_bytes() == b"old"
+        out.unlink()
+        result = _run(args, env)
+        assert result.returncode == 0 and marker.exists(), result.stderr
+        assert "from override" in out.read_text(encoding="utf-8")
+
+
+def test_standalone_chunker_without_safe_writer_stops_before_parse_but_allows_stdout():
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        script = root / "rag" / "scripts" / "chunk.py"
+        script.parent.mkdir(parents=True)
+        script.write_bytes(SCRIPT.read_bytes())
+        lib = root / "override" / "lib"
+        lib.mkdir(parents=True)
+        (lib / "__init__.py").touch()
+        (lib / "common.py").write_text(
+            'def parse_document(path, **kwargs):\n'
+            '    path.with_suffix(".called").touch(exist_ok=False)\n'
+            '    return {"output": {"elements": []}}\n', encoding="utf-8",
+        )
+        src = root / "input.txt"
+        src.write_text("sample", encoding="utf-8")
+        env = dict(os.environ, PARSE_SCRIPT_PATH=str(lib.parent), NUTRIENT_EXTRACT_API_KEY="dummy")
+        cmd = [sys.executable, str(script), "--input", str(src), "--yes", "--out"]
+        result = subprocess.run([*cmd, str(root / "result.jsonl")], env=env, capture_output=True, text=True)
+        assert result.returncode == 1 and "Update nutrient-dws" in result.stderr, result.stderr
+        assert not src.with_suffix(".called").exists()
+        result = subprocess.run([*cmd, "-"], env=env, capture_output=True, text=True)
+        assert result.returncode == 0 and src.with_suffix(".called").exists(), result.stderr
+
+
+def test_shallow_standalone_path_uses_parse_override():
+    # Simulate /app/chunk.py without writing outside the test directory.
+    with tempfile.TemporaryDirectory() as d:
+        lib = Path(d) / "lib"
+        lib.mkdir()
+        (lib / "__init__.py").touch()
+        (lib / "common.py").write_text(
+            "def prepare_output(): pass\ndef write_output(): pass\n", encoding="utf-8",
+        )
+        probe = (
+            "import sys, pathlib\n"
+            "__file__ = '/app/chunk.py'\n"
+            "__name__ = 'chunk'\n"
+            "exec(pathlib.Path(sys.argv[1]).read_bytes())\n"
+            "override = _import_extraction()\n"
+            "assert _output_writer(override) is override\n"
+        )
+        result = subprocess.run([sys.executable, "-c", probe, str(SCRIPT)],
+                                env=dict(os.environ, PARSE_SCRIPT_PATH=d), capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+
+
 def test_help_exits_zero():
     r = _run(["--help"])
     assert r.returncode == 0 and "chunk" in r.stdout.lower()

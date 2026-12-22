@@ -89,6 +89,10 @@ uv run "$SKILL_DIR/scripts/autotag.py" --input "$PDF" --output "$TAGGED" &&
   4 = no extractable text. Above `--confirm-over` (default 10 pages) or when unknown (including
   every `--url`), the helper prompts or stops. Explain the estimate or uncertainty; use `--yes`
   only after confirmation. Use `--allow-no-text` only for intentionally text-free PDFs.
+  Auto-tagging requires an unencrypted PDF, even if it opens without a password.
+  If the helper reports an **unverified copy**, it couldn't confirm the PDF's structure or
+  page content within its safety limits. Inspect that private copy before use. Don't resubmit
+  or treat an existing file at the requested destination as the new result.
 - **Validate:** no cost prompt. Exit 0 = reported pass, **3 = completed with failed checks and
   report saved**, 1 = error. Handle 3 explicitly even in shells that stop on nonzero exits.
   If validation cannot finish, keep the tagged copy as **not validated**. Never automatically
