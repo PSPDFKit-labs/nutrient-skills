@@ -1,5 +1,9 @@
 # Changelog
 
+## nutrient-sdk-dev 1.1.2
+
+- Clarify Web SDK asset loading, offline licensing, and Next.js setup
+
 ## nutrient-dws ai-gateway 1.0.0
 
 Initial release of the AI Gateway skill in the `nutrient-dws` plugin (2.1.0).
