@@ -42,8 +42,8 @@ from lib.common import (
     assert_local_file,
     handle_error,
     parse_document,
-    prepare_parse_output,
-    write_parse_output,
+    prepare_output,
+    write_output,
 )
 
 
@@ -97,7 +97,7 @@ Output shapes:
         sys.exit(1)
 
     out_path = Path(args.out)
-    prepare_parse_output(out_path)
+    prepare_output(out_path)
 
     response = parse_document(input_path, mode=args.mode, output_format=args.output_format)
     text = (
@@ -105,7 +105,7 @@ Output shapes:
         if args.output_format == "markdown"
         else json.dumps(response, indent=2, ensure_ascii=False)
     )
-    write_parse_output(out_path, text)
+    write_output(out_path, text)
     print(f"Wrote {args.out}")
 
     # Print usage summary so callers can see credit cost without opening the output file

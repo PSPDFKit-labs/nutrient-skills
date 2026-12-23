@@ -10,6 +10,7 @@ request that produced no usable report. Don't replay the workflow to discover wh
 | --- | --- |
 | No cloud permission, budget or key | Stay local. Run the [structural checker](../SKILL.md#run-a-one-shot-task) and say whether veraPDF also ran. Neither result proves an API call worked. |
 | CLI stops before upload | Check absolute paths, exactly one input, a nonempty PDF and a new private destination. Check arguments on exit 2 before assuming a cost gate. Don't add `--overwrite` to bypass a collision. |
+| Auto-tag refuses an encrypted PDF that opens without a password | Owner restrictions can still encrypt the file. Request an authorized unencrypted copy. `--allow-no-text` doesn't bypass this check. |
 | Auto-tag asks for confirmation | Determine pages and price. Above 10 pages by default or on an unknown count (including URLs), proceed only with explicit approval. A validation has no corresponding prompt. |
 | Auto-tag exits 4, or some pages have no readable text | Inspect those pages. OCR scanned text with permission, then reassess the result. `--allow-no-text` is for intentionally text-free content, not a scan fix. For check-only, keep the original. |
 | CLI refuses a URL | The helper fetches it locally. Check public HTTPS/443, DNS, redirects, size and download time. Don't bypass address checks. Prefer approved bytes from existing storage. |
@@ -42,6 +43,7 @@ redaction isn't a reason to forward stderr wholesale.
 
 | Last reliable evidence | Recovery |
 | --- | --- |
+| Auto-tag exits 1 with an unverified copy | Keep the private file at the reported path. Check it locally for missing pages or content before use. A verification limit doesn't prove damage. Don't retry the paid POST or use a stale destination file. |
 | Tag request returned 200, but output is HTML, JSON or unreadable | Check media type, PDF signature and content. Reject suspect output; don't validate or publish it. Inspect proxy handling and whether binary data was decoded as text. |
 | Tagged copy exists, validation timed out or returned malformed JSON | Preserve the copy as **tagged, not validated**. Check for an already saved report. After reconciliation and approval, validate only that retained version. If no copy survives, explain the loss before proposing new tagging. |
 | Validation returned 200 or the CLI exited 3 | Inspect the [complete report](accessibility-api-reference.md#interpret-a-complete-report). A consistent `isValid: false` is a completed result. Return the report and explain checks versus occurrences. Don't retry a nonconforming document unchanged. |

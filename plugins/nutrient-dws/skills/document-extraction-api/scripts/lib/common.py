@@ -76,22 +76,55 @@ def parse_document(path: Path, *, mode: str, output_format: str) -> dict:
     return data
 
 
-def prepare_parse_output(path: Path) -> None:
-    """Reject unsafe destinations before submitting a billable request."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_symlink() or path.exists() or not os.access(path.parent, os.W_OK):
-        raise ValueError("Choose a new, writable --out path distinct from the input.")
+def prepare_output(path: Path) -> None:
+    """Reject unsafe or unsupported destinations before submitting a billable request."""
+    if path.is_symlink():
+        raise ValueError("Refusing to follow symlink for --out.")
+    if path.is_dir():
+        raise ValueError("--out must be a file, not a directory.")
+    if path.exists():
+        raise ValueError("--out already exists; choose a new path.")
+    try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # A child directory can have different permissions from the actual output parent.
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as probe:
+            source = Path(probe.name)
+        try:
+            link = source.with_name(source.name + ".link")
+            os.link(source, link)
+            link.unlink()  # Only remove a link we successfully created.
+        finally:
+            source.unlink()
+    except (OSError, NotImplementedError, AttributeError):
+        raise ValueError("--out requires a writable filesystem with hard links.") from None
 
 
-def write_parse_output(path: Path, text: str) -> None:
-    """Publish sensitive Parse or JSONL results from a private temporary file."""
+def write_output(path: Path, text: str) -> None:
+    """Publish private Extract, Parse or JSONL results without replacing another file."""
     fd, staged = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             stream.write(text)
-        os.link(staged, path)  # Do not replace a destination created during processing.
-    finally:
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
         os.unlink(staged)
+        raise
+    # The complete result is recoverable even if a concurrent writer claimed the path.
+    try:
+        os.link(staged, path)
+    except (OSError, NotImplementedError, AttributeError):
+        raise RuntimeError(
+            f"Cannot publish output. Recover the completed file at {staged} instead of retrying."
+        ) from None
+    # Publication succeeded. A leftover hard link is not a failed paid request.
+    try:
+        os.unlink(staged)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        print(f"Warning: saved {path}; remove the leftover link at {staged}. Do not retry.",
+              file=sys.stderr)
 
 
 def redact(text: str, key) -> str:

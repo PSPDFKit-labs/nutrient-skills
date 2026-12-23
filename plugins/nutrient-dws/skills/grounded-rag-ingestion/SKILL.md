@@ -63,9 +63,10 @@ This skill calls `document-extraction-api` under the hood. **Read that skill fir
 selection, key setup, and credit-cost guidance. `chunk.py` reuses its SDK 5 `parse_document()`
 helper with spatial output. It does not submit a separate parsing request.
 
-The extraction skill must be present in the same plugin at
-`../document-extraction-api/scripts/`. If it lives elsewhere, set `PARSE_SCRIPT_PATH` to its
-`scripts/` directory; `chunk.py` fails fast with a clear message if it cannot find it.
+The extraction skill defaults to `../document-extraction-api/scripts/`. If it lives elsewhere,
+set `PARSE_SCRIPT_PATH` to its `scripts/` directory. When an older override provides Parse but
+lacks safe file output, `chunk.py` uses the bundled extraction skill's writer. If neither has a
+compatible writer, file output stops before billing. Update `nutrient-dws` or the override.
 
 ## Setup
 
