@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import sys
 import tempfile
 import zipfile
 from contextlib import contextmanager
@@ -35,13 +36,21 @@ def preflight(*paths: Path) -> None:
                 "Choose new, distinct output paths; existing files and symlinks are refused."
             )
         seen.add(path.resolve())
-    for path in paths:
+    # Probe each destination volume before billing, including any secondary output.
+    for directory in dict.fromkeys(path.parent for path in paths):
         try:
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if not os.access(path.parent, os.W_OK):
-                raise PermissionError
-        except OSError:
-            raise UserError("Output directory is not writable.") from None
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # A child directory can have different permissions from the output parent.
+            with tempfile.NamedTemporaryFile(dir=directory, delete=False) as probe:
+                source = Path(probe.name)
+            try:
+                link = source.with_name(source.name + ".link")
+                os.link(source, link)
+                link.unlink()  # Only remove a link we successfully created.
+            finally:
+                source.unlink()
+        except (OSError, NotImplementedError, AttributeError):
+            raise UserError("Output requires a writable filesystem with hard links.") from None
 
 
 @contextmanager
@@ -55,15 +64,22 @@ def staging(target: Path):
         raise UserError("Cannot create a private output file.") from None
     try:
         yield staged
-        try:
-            os.link(staged, target)
-        except OSError:
-            raise UserError(
-                "Cannot publish output without overwriting. Check the destination before retrying."
-            ) from None
-        print(f"Wrote {target}")
-    finally:
+    except BaseException:
+        # Never offer an incomplete or invalid response for recovery.
         staged.unlink(missing_ok=True)
+        raise
+    try:
+        os.link(staged, target)
+    except (OSError, NotImplementedError, AttributeError):
+        raise UserError(
+            f"Cannot publish output. Recover the completed file at {staged} instead of retrying."
+        ) from None
+    try:
+        staged.unlink(missing_ok=True)
+    except OSError:
+        print(f"Warning: saved {target}; remove the leftover link at {staged}. Do not retry.",
+              file=sys.stderr)
+    print(f"Wrote {target}")
 
 
 def pdf_count(path: Path, *, encrypted: bool = False) -> int | None:

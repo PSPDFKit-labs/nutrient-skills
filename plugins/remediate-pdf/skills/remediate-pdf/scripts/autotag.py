@@ -25,18 +25,26 @@ output-path checks, private file writes, and error redaction.
 
 import argparse
 import asyncio
+import base64
 import ipaddress
 import json
+import logging
 import os
 import socket
 import sys
 import tempfile
+import zlib
+from enum import Enum, auto
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlparse
 
 AUTOTAG_URL = "https://api.nutrient.io/accessibility/autotag"
 MAX_BYTES = 150 * 1024 * 1024  # 150 MiB
+# Local verification budgets, not service limits. Never retry a paid POST to exceed them.
+MAX_STREAM_BYTES = 75_000_000  # Match pypdf's default per-stream decompression limit.
+MAX_CONTENT_BYTES = 150 * 1024 * 1024  # Decoded page content across the document.
+MAX_ASCII_BYTES = 1024 * 1024  # ASCII decoders materialize their intermediate result.
 DEFAULT_CONFIRM_OVER = 10  # pages; confirm before larger billable runs
 DOWNLOAD_DEADLINE = 300  # seconds for the whole --url download, not per read
 KEY_VARS = ("NUTRIENT_ACCESSIBILITY_API_KEY", "NUTRIENT_API_KEY")
@@ -100,14 +108,158 @@ def validate_remote_url(url: str) -> None:
             raise ValueError(f"--url resolves to a non-public address ({info[4][0]}); refused")
 
 
-def local_page_count(path: Path):
-    """Best-effort page count for the quota gate; None if it cannot be read."""
-    try:
-        from pypdf import PdfReader
+class PdfCheck(Enum):
+    VERIFIED = auto()
+    UNVERIFIED = auto()
+    INVALID = auto()
 
-        return len(PdfReader(str(path)).pages)
+
+class _Unverified(Exception):
+    """A PDF was returned, but the local content check cannot certify it."""
+
+
+def _flate_size(data: bytes, limit: int) -> int:
+    """Count complete zlib output without retaining it or accepting partial recovery."""
+    decoder = zlib.decompressobj()
+    size = 0
+    chunk = 64 * 1024
+    for start in range(0, len(data), chunk):
+        pending = data[start:start + chunk]
+        while pending:
+            size += len(decoder.decompress(pending, min(chunk, limit - size + 1)))
+            if size > limit or decoder.unused_data:
+                raise _Unverified
+            pending = decoder.unconsumed_tail
+    if not decoder.eof:
+        raise _Unverified
+    return size
+
+
+def _stream_filters(stream) -> list[str]:
+    """Allow at most one ASCII wrapper and one compressor, without predictor transforms."""
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NullObject
+
+    if "/Filter" not in stream:
+        return []
+    # pypdf resolves the outer reference, but not individual names in a filter
+    # array. Only a missing /Filter means plain bytes to its decoder.
+    filters = stream["/Filter"]
+    filter_array = isinstance(filters, ArrayObject)
+    filters = filters if filter_array else [filters]
+    if not 1 <= len(filters) <= 2 or not all(isinstance(name, NameObject) for name in filters):
+        raise _Unverified
+    # Omitted parameters default to every filter. With explicit parameters pypdf
+    # zips the two lists, so a short array silently skips the remaining filters.
+    entries = []
+    if "/DecodeParms" in stream:
+        # Match the raw shape pypdf sees: an indirect array is treated as one
+        # parameter, not expanded into entries for the whole chain.
+        params = stream.raw_get("/DecodeParms")
+        if filter_array != isinstance(params, ArrayObject):
+            raise _Unverified
+        entries = params if filter_array else [params]
+        if len(entries) != len(filters):
+            raise _Unverified
+    for entry in entries:
+        entry = entry.get_object()
+        if isinstance(entry, NullObject):
+            continue
+        if not isinstance(entry, DictionaryObject) or entry.get("/Predictor", 1) != 1:
+            raise _Unverified
+    return filters
+
+
+def _stream_size(stream, limit: int) -> int:
+    """Check common page encodings. Preserve other encodings for separate inspection."""
+    from pypdf.errors import PdfStreamError
+    from pypdf.filters import ASCIIHexDecode
+    from pypdf.generic import StreamObject
+
+    # EncodedStreamObject.get_data() caches the decoded bytes on every page and can
+    # silently repair corrupt Flate streams, even on a strict reader. Read raw bytes.
+    data = StreamObject.get_data(stream)
+    filters = _stream_filters(stream)
+    for index, name in enumerate(filters):
+        if name in ("/FlateDecode", "/Fl") and index == len(filters) - 1:
+            return _flate_size(data, limit)
+        if index != 0 or len(data) > MAX_ASCII_BYTES:
+            raise _Unverified
+        try:
+            if name in ("/ASCII85Decode", "/A85"):
+                data = base64.a85decode(data.rstrip(), adobe=True)
+            elif name in ("/ASCIIHexDecode", "/AHx") and data.rstrip().endswith(b">"):
+                data = ASCIIHexDecode.decode(data)
+            else:
+                raise _Unverified
+        except (ValueError, PdfStreamError) as exc:
+            raise _Unverified from exc
+    if len(data) > limit:
+        raise _Unverified
+    return len(data)
+
+
+def check_page_contents(pages) -> None:
+    """Resolve each page reference, distinguishing an explicit blank from a missing object."""
+    from pypdf.generic import ArrayObject, NullObject, StreamObject
+
+    remaining = MAX_CONTENT_BYTES
+    for page in pages:
+        contents = page.get("/Contents")
+        if contents is None:
+            continue
+        contents = contents.get_object()
+        if isinstance(contents, NullObject):
+            continue
+        # Tolerant parsing can silently skip a dangling reference in a stream array.
+        for item in contents if isinstance(contents, ArrayObject) else [contents]:
+            stream = item.get_object() if item is not None else None
+            if not isinstance(stream, StreamObject):
+                raise ValueError("Missing page content stream")
+            remaining -= _stream_size(stream, min(MAX_STREAM_BYTES, remaining))
+
+
+def check_response_pdf(content: bytes) -> PdfCheck:
+    """Only a strict pass can publish. Recovery never replaces the requested output."""
+    from pypdf import PdfReader
+    from pypdf.errors import LimitReachedError
+
+    # Parser warnings can include arbitrary fragments of the document.
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    for strict in (True, False):
+        try:
+            reader = PdfReader(BytesIO(content), strict=strict)
+            if not len(reader.pages):
+                return PdfCheck.INVALID
+            if reader.is_encrypted:
+                return PdfCheck.UNVERIFIED
+            check_page_contents(reader.pages)
+            return PdfCheck.VERIFIED if strict else PdfCheck.UNVERIFIED
+        except (_Unverified, zlib.error):
+            return PdfCheck.UNVERIFIED
+        except LimitReachedError:
+            # Don't repeat expensive parsing, or save a non-PDF body that hit a parser limit.
+            return PdfCheck.UNVERIFIED if b"%PDF-" in content[:1024] else PdfCheck.INVALID
+        except Exception:
+            # A damaged cross-reference table can be readable in tolerant mode.
+            continue
+    return PdfCheck.INVALID
+
+
+def check_input_pdf(content: bytes, allow_no_text: bool) -> int:
+    """Validate the exact bytes being submitted, even with --allow-no-text."""
+    from pypdf import PdfReader
+
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    try:
+        reader = PdfReader(BytesIO(content), strict=False)
+        pages = 0 if reader.is_encrypted else len(reader.pages)
     except Exception:
-        return None
+        pages = 0
+    if not pages:
+        raise ValueError("auto-tagging requires a readable, unencrypted PDF with pages; "
+                         "encrypted files are unsupported even if they open without a password")
+    require_extractable_text(BytesIO(content), allow_no_text)
+    return pages
 
 
 def quota_gate(pages, confirm_over: int, yes: bool, interactive: bool,
@@ -174,13 +326,6 @@ def redact(text: str, *secrets: str | None) -> str:
     return text
 
 
-def is_pdf_response(content: bytes, content_type: str) -> bool:
-    """True when a 2xx response actually carries a PDF, guarding against a proxy/gateway 2xx
-    HTML/JSON page being written out as a corrupt 'PDF'. PDF magic bytes or an application/pdf
-    content-type both qualify."""
-    return content[:4] == b"%PDF" or "application/pdf" in (content_type or "").lower()
-
-
 def quota_note(build_stats_header: str | None, fallback_pages) -> str:
     """Build the usage note from the response's x-pspdfkit-build-stats header."""
     if build_stats_header:
@@ -241,6 +386,18 @@ def write_private(path: Path, data: bytes, overwrite: bool) -> None:
         os.replace(temp_name, path)
     finally:
         Path(temp_name).unlink(missing_ok=True)
+
+
+def save_unverified_pdf(directory: Path, data: bytes) -> Path:
+    """Keep an uncertain PDF separate from the requested, strictly checked output."""
+    fd, name = tempfile.mkstemp(dir=directory, prefix="autotag-unverified-", suffix=".pdf")
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    return Path(name)
 
 
 def secrets_from_env() -> list[str]:
@@ -356,8 +513,8 @@ async def main() -> None:
     try:
         if in_path:
             validate_input(in_path)
-            require_extractable_text(in_path, args.allow_no_text)
-            pages = local_page_count(in_path)
+            file_bytes, file_name = in_path.read_bytes(), in_path.name
+            pages = check_input_pdf(file_bytes, args.allow_no_text)
         else:
             validate_remote_url(args.url)
             pages = None  # cannot count a remote file locally
@@ -382,15 +539,13 @@ async def main() -> None:
 
     headers = {"Authorization": f"Bearer {key}"}
     async with httpx.AsyncClient(timeout=180) as client:
-        if in_path:
-            file_bytes, file_name = in_path.read_bytes(), in_path.name
-        else:
+        if not in_path:
             try:
                 file_bytes, file_name = await fetch_remote_pdf(client, args.url)
+                pages = check_input_pdf(file_bytes, args.allow_no_text)
             except ValueError as e:
                 print(f"Error: {e}", file=sys.stderr)
                 sys.exit(EXIT_ERROR)
-            require_extractable_text(BytesIO(file_bytes), args.allow_no_text)
         files = {"file": (file_name, file_bytes, "application/pdf")}
         resp = await client.post(AUTOTAG_URL, headers=headers, files=files)
 
@@ -400,16 +555,18 @@ async def main() -> None:
                  "(16 Nov 2026) may have separate keys per API; check the dashboard.",
             402: "The account's usage is used up. Add funds to the wallet or wait for the reset.",
         }.get(resp.status_code, "")
-        print(f"Error: HTTP {resp.status_code}. {hint}\n{redact(resp.text, key)}", file=sys.stderr)
+        print(f"Error: HTTP {resp.status_code}. {hint}", file=sys.stderr)
         sys.exit(EXIT_ERROR)
 
     # A 2xx is not proof of a PDF: a proxy/gateway/WAF can return a 2xx HTML or JSON page.
-    ctype = resp.headers.get("content-type", "")
-    if not is_pdf_response(resp.content, ctype):
-        excerpt = redact(resp.text[:500], key) if resp.content[:1] in (b"{", b"<", b" ", b"\n") \
-            else f"<{len(resp.content)} bytes>"
-        print(f"Error: expected a PDF but the response was content-type '{ctype}'.\n{excerpt}",
-              file=sys.stderr)
+    check = check_response_pdf(resp.content)
+    if check is not PdfCheck.VERIFIED:
+        if check is PdfCheck.UNVERIFIED:
+            recovery = save_unverified_pdf(out_path.parent, resp.content)
+            print(f"Error: PDF verification incomplete. Unverified copy saved at {recovery}. "
+                  "Inspect it before use; do not resubmit.", file=sys.stderr)
+        else:
+            print("Error: response was not a readable PDF. Check usage before retrying.", file=sys.stderr)
         sys.exit(EXIT_ERROR)
 
     write_private(out_path, resp.content, args.overwrite)

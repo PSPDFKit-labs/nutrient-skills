@@ -1,9 +1,5 @@
 # Changelog
 
-## nutrient-sdk-dev 1.1.2
-
-- Clarify Web SDK asset loading, offline licensing, and Next.js setup
-
 ## nutrient-dws ai-gateway 1.0.0
 
 Initial release of the AI Gateway skill in the `nutrient-dws` plugin (2.1.0).
@@ -17,6 +13,12 @@ Initial release of the AI Gateway skill in the `nutrient-dws` plugin (2.1.0).
   "good vibe coding"-style guidance on thresholds and reviewable question files
 
 ## Unreleased
+
+- `nutrient-sdk-dev` 1.2.1: clarified Web SDK asset loading, offline licensing and Next.js setup in the `nutrient-web-sdk` skill.
+- `nutrient-sdk-dev` 1.2.0: upgraded the `nutrient-document-authoring` skill from a minimal URL stub to a verified v2.2 cookbook covering React StrictMode lifecycle, import/export, toolbar/actions/context-menu customization, `actionCalls`, selection/focus handling, programmatic transactions (`TransactionResult<void>` rules), review mode/tracked changes/comments, `visualHighlights`, spreadsheets, and licensing/evaluation mode.
+
+- `nutrient-dws` 2.4.1: Processor, Extract, Parse and RAG helpers keep completed files if publication fails and report the recovery path. Extract refuses existing destinations, requires confirmation for unknown costs and omits response bodies from errors.
+- `remediate-pdf` 1.1.3: Auto-tagging accepts recoverable defects in unencrypted input PDFs and omits response bodies from errors. It checks generated page content within per-stream and document limits, preserving uncertain results separately as private, unverified copies.
 
 - `nutrient-dws` 2.4.0: AI Gateway skill 1.2 adds guidance for evaluating questions, verifying text evidence and diagnosing missing matches. Strengthens the routing example and distinguishes offline, replay and user-approved live checks.
 
