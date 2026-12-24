@@ -14,6 +14,7 @@ Initial release of the AI Gateway skill in the `nutrient-dws` plugin (2.1.0).
 
 ## Unreleased
 
+- `nutrient-sdk-dev` 1.2.1: clarified Web SDK asset loading, offline licensing and Next.js setup in the `nutrient-web-sdk` skill.
 - `nutrient-sdk-dev` 1.2.0: upgraded the `nutrient-document-authoring` skill from a minimal URL stub to a verified v2.2 cookbook covering React StrictMode lifecycle, import/export, toolbar/actions/context-menu customization, `actionCalls`, selection/focus handling, programmatic transactions (`TransactionResult<void>` rules), review mode/tracked changes/comments, `visualHighlights`, spreadsheets, and licensing/evaluation mode.
 
 - `nutrient-dws` 2.4.1: Processor, Extract, Parse and RAG helpers keep completed files if publication fails and report the recovery path. Extract refuses existing destinations, requires confirmation for unknown costs and omits response bodies from errors.
