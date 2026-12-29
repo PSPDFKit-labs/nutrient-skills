@@ -85,8 +85,8 @@ Each `pair` in a `keyValueRegion` element becomes one chunk:
 - `confidence` = the pair's `relationshipConfidence` when present, else the parent element's
   `confidence`.
 
-**Mode-gated:** `keyValueRegion` (and `formula`) elements are only populated by `understand`
-mode or higher. Under the default `structure` mode they are absent and these chunks are empty;
+**Mode-gated:** `keyValueRegion` (and `formula`) elements are only populated by `standard`
+mode or higher. Under the default `light` mode they are absent and these chunks are empty;
 `chunk.py` warns on stderr.
 
 ## 6. Element-type passthrough
@@ -96,9 +96,9 @@ mode or higher. Under the default `structure` mode they are absent and these chu
 | `paragraph` | yes | `text` | — |
 | `handwriting` | yes | `text` | — |
 | `table` | yes | TSV of cells (§4) | or per-row under `--strategy table-row` |
-| `keyValueRegion` | yes (understand+) | `key.value: value.value` (§5) | one chunk per pair |
-| `formula` | yes (understand+) | `[formula] {latex}` | — |
-| `picture` | configurable | `altDescription` (agentic) | skipped if empty or `--skip-pictures` |
+| `keyValueRegion` | yes (standard+) | `key.value: value.value` (§5) | one chunk per pair |
+| `formula` | yes (standard+) | `[formula] {latex}` | — |
+| `picture` | configurable | `altDescription` (deep) | skipped if empty or `--skip-pictures` |
 
 `--min-confidence` drops chunks below the threshold after assembly (null confidence is kept);
 the dropped count is logged to stderr.

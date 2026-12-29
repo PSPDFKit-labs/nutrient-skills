@@ -28,7 +28,7 @@ queue. It doesn't need a new upload screen, database or standalone app.
 - Confirm document approval, page budget and [pricing](https://www.nutrient.io/guides/dws-data-extraction/pricing.md)
   before live use. Check [privacy and processing location](https://www.nutrient.io/guides/dws-data-extraction/privacy.md):
   free plans retain inputs and outputs for improvement by default. Omitting `storeRun` isn't
-  a retention opt-out. Extract in any mode, `agentic` parse and `auto` routed to `agentic`
+  a retention opt-out. Extract in any mode, `deep` parse and `auto` routed to `deep`
   may involve US inference. Don't change billing or retention settings as part of setup.
 
 ## 3. Send one request from the backend
@@ -67,7 +67,7 @@ const schema = {
 export async function queueInvoice({ recordId, pdf, apiKey, timeoutMs, enqueueDraft }) {
   if (!apiKey?.trim()) throw new Error("Data Extraction key not configured");
   const instructions = {
-    schema, parseConfig: { mode: "understand" }, options: { includeCitations: true }
+    schema, parseConfig: { mode: "standard" }, options: { includeCitations: true }
   };
   const form = new FormData();
   form.append("file", pdf, "invoice.pdf");
@@ -119,7 +119,7 @@ submitting the PDF again.
     "type": "object",
     "properties": { "invoice_number": { "type": "string" } }
   },
-  "parseConfig": { "mode": "understand" },
+  "parseConfig": { "mode": "standard" },
   "options": { "includeCitations": true }
 }
 ```
@@ -130,12 +130,12 @@ For [Parse](https://www.nutrient.io/guides/dws-data-extraction/parsing.md), a sp
 instructions can be as small as:
 
 ```json
-{ "mode": "structure", "output": { "format": "spatial" } }
+{ "mode": "light", "output": { "format": "spatial" } }
 ```
 
 Validate `output.elements` or request `markdown` and check `output.markdown` before passing
 it to the consumer. See [output checks](parse-output-filtering.md). The direct APIs default
-to `understand` when mode is omitted. For mixed documents consider explicit `auto` in
+to `standard` when mode is omitted. For mixed documents consider explicit `auto` in
 [Extract's `parseConfig.mode`](https://www.nutrient.io/guides/dws-data-extraction/extract/parse-configuration.md)
 or [Parse's `mode`](https://www.nutrient.io/guides/dws-data-extraction/parsing/processing-modes.md)
 if variable per-page rates and processing location are acceptable. This is not a CLI flag value.

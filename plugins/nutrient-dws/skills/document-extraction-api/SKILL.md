@@ -8,7 +8,7 @@ description: >-
 license: MIT
 metadata:
   author: nutrient-sdk
-  version: "1.1"
+  version: "1.2"
   homepage: "https://www.nutrient.io/api/"
   repository: "https://github.com/PSPDFKit-labs/nutrient-skills"
   compatibility: "Bundled scripts require Python 3.10+, uv, and internet. Direct HTTP integrations use the application's existing backend."
@@ -74,10 +74,10 @@ Choose **one** command:
 uv run "$SKILL_DIR/scripts/extract.py" --input invoice.pdf --schema "$SCHEMA" --out result.json
 
 # Alternative: public sample invoice, only after the user approves the unknown cost
-uv run "$SKILL_DIR/scripts/extract.py" --url https://www.nutrient.io/downloads/pdf-to-json-review/invoice.pdf --schema "$SCHEMA" --out result.json --mode understand --yes
+uv run "$SKILL_DIR/scripts/extract.py" --url https://www.nutrient.io/downloads/pdf-to-json-review/invoice.pdf --schema "$SCHEMA" --out result.json --mode standard --yes
 ```
 
-The helper defaults to `understand`; `structure` and `agentic` are also available. It stops
+The helper defaults to `standard`; `light` and `deep` are also available. It stops
 with exit code 2 if the estimate exceeds 200 credits or the page count is unknown (every URL,
 non-PDF or unreadable PDF). Explain the estimate or uncertainty and use `--yes` only after
 confirmation. Use actual response usage or the dashboard for current charges.
@@ -94,20 +94,20 @@ example and a new output path on a filesystem supporting hard links. Existing fi
 For a public URL use the [direct Parse API](https://www.nutrient.io/guides/dws-data-extraction/parsing.md#json-body-with-url), not `--url` on this helper.
 
 ```bash
-# Scan or photo: OCR and spatial JSON (structure is the default)
+# Scan or photo: OCR and spatial JSON (light is the default)
 uv run "$SKILL_DIR/scripts/parse.py" --input scan.pdf --out layout.json
 
 # Existing text layer only: text mode requires Markdown and does not run OCR
 uv run "$SKILL_DIR/scripts/parse.py" --input report.pdf --out report.md --output-format markdown --mode text
 
 # Scanned pages to Markdown
-uv run "$SKILL_DIR/scripts/parse.py" --input scan.pdf --out scan.md --output-format markdown --mode structure
+uv run "$SKILL_DIR/scripts/parse.py" --input scan.pdf --out scan.md --output-format markdown --mode light
 
 # Semantic layout or form regions, not a schema of named fields
-uv run "$SKILL_DIR/scripts/parse.py" --input form.pdf --out form.json --mode understand
+uv run "$SKILL_DIR/scripts/parse.py" --input form.pdf --out form.json --mode standard
 
 # Figure descriptions
-uv run "$SKILL_DIR/scripts/parse.py" --input figures.pdf --out figures.json --mode agentic
+uv run "$SKILL_DIR/scripts/parse.py" --input figures.pdf --out figures.json --mode deep
 ```
 
 Check the written Markdown or `output.elements` against the requested content. Reuse that
