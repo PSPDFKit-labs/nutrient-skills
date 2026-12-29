@@ -3,8 +3,8 @@
 
 Reproducible, no PII, no embedded metadata beyond defaults. The fixture contains a heading, a
 paragraph, an invoice-style key/value line, and a small table — enough to exercise paragraph
-and table chunking under the default `structure` mode. Key-value and formula chunking require
-`--mode understand`; for richer key-value coverage, point the smoke test at a real form PDF.
+and table chunking under the default `light` mode. Key-value and formula chunking require
+`--mode standard`; for richer key-value coverage, point the smoke test at a real form PDF.
 
 Run:  uv run --with reportlab python tests/fixtures/make_sample.py
 """

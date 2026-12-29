@@ -19,7 +19,7 @@ to NUTRIENT_API_KEY only if the extract key is entirely unset (matching the extr
 
 Usage:
   uv run scripts/chunk.py --input doc.pdf --out chunks.jsonl
-  uv run scripts/chunk.py --input form.pdf --out - --mode understand --strategy table-row
+  uv run scripts/chunk.py --input form.pdf --out - --mode standard --strategy table-row
 """
 
 import argparse
@@ -31,10 +31,10 @@ import sys
 from pathlib import Path
 
 # Per-page extraction-credit cost by mode (mirrors document-extraction-api).
-MODE_COST = {"text": 1, "structure": 1.5, "understand": 9, "agentic": 18}
+MODE_COST = {"text": 1, "light": 1.5, "standard": 9, "deep": 18}
 COST_GATE_CREDITS = 200
 
-# Element types that only appear under understand/agentic mode. Used to warn when a low mode
+# Element types that only appear under standard/deep mode. Used to warn when a low mode
 # silently produces no key-value / formula chunks.
 HIGH_MODE_ELEMENT_TYPES = ("keyValueRegion", "formula")
 
@@ -409,7 +409,7 @@ def preflight_decision(pages, mode: str, remaining, yes: bool, interactive: bool
     """
     cost_per_page = MODE_COST.get(mode, 1.5)
     if pages is None:
-        if mode in ("understand", "agentic") and not yes:
+        if mode in ("standard", "deep") and not yes:
             return False, (
                 f"Cannot count pages locally for a non-PDF input; {mode} mode is "
                 f"{cost_per_page} cr/page. Re-run with --yes to proceed."
@@ -444,7 +444,7 @@ def _local_page_count(input_path: Path):
 
 def mode_warns_empty(mode: str, elements: list) -> bool:
     """True if the response lacks high-mode element types because the mode was too low."""
-    if mode in ("understand", "agentic"):
+    if mode in ("standard", "deep"):
         return False
     return not any(e.get("type") in HIGH_MODE_ELEMENT_TYPES for e in elements)
 
@@ -481,11 +481,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", required=True, help="Output JSONL path, or '-' for stdout.")
     p.add_argument("--doc-id", dest="doc_id", default=None,
                    help="Stable document identity for chunk_id. Default: content hash of input.")
-    p.add_argument("--mode", choices=["structure", "understand", "agentic"],
-                   default="structure",
+    p.add_argument("--mode", choices=["light", "standard", "deep"],
+                   default="light",
                    help="Parse mode. 'text' is intentionally not offered: this skill needs spatial "
                         "provenance and the API rejects text+spatial. keyValueRegion/formula "
-                        "require understand+. Default: structure.")
+                        "require standard+. Default: light.")
     p.add_argument("--strategy", choices=["element", "reading-order-window", "table-row"],
                    default="element", help="Chunking strategy. Default: element.")
     p.add_argument("--window-size", dest="window_size", type=int, default=512,
@@ -570,11 +570,11 @@ def main() -> None:
         )
         sys.exit(1)
 
-    # Mode-gating warning (R7 / P2): KV & formula need understand+.
+    # Mode-gating warning (R7 / P2): KV & formula need standard+.
     if mode_warns_empty(args.mode, elements):
         print(
             f"Warning: keyValueRegion/formula elements are not populated under '{args.mode}' "
-            "mode; key-value and formula chunks will be absent. Use --mode understand.",
+            "mode; key-value and formula chunks will be absent. Use --mode standard.",
             file=sys.stderr,
         )
 

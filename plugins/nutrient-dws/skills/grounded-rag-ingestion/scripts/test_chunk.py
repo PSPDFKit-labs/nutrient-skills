@@ -247,28 +247,28 @@ def test_picture_without_alt_is_skipped():
 
 # --- preflight cost gate / R10 --------------------------------------------------------------
 def test_preflight_gate_blocks_over_threshold():
-    proceed, msg = C.preflight_decision(30, "understand", None, yes=False, interactive=False)
+    proceed, msg = C.preflight_decision(30, "standard", None, yes=False, interactive=False)
     assert proceed is False and "gate" in msg          # 30 * 9 = 270 > 200
-    proceed2, _ = C.preflight_decision(30, "understand", None, yes=True, interactive=False)
+    proceed2, _ = C.preflight_decision(30, "standard", None, yes=True, interactive=False)
     assert proceed2 is True
-    proceed3, _ = C.preflight_decision(5, "structure", None, yes=False, interactive=False)
+    proceed3, _ = C.preflight_decision(5, "light", None, yes=False, interactive=False)
     assert proceed3 is True                              # 5 * 1.5 = 7.5 < 200
 
 
 def test_preflight_non_pdf_requires_yes_for_high_mode():
-    proceed, _ = C.preflight_decision(None, "agentic", None, yes=False, interactive=False)
+    proceed, _ = C.preflight_decision(None, "deep", None, yes=False, interactive=False)
     assert proceed is False
-    proceed2, _ = C.preflight_decision(None, "agentic", None, yes=True, interactive=False)
+    proceed2, _ = C.preflight_decision(None, "deep", None, yes=True, interactive=False)
     assert proceed2 is True
-    proceed3, _ = C.preflight_decision(None, "structure", None, yes=False, interactive=False)
+    proceed3, _ = C.preflight_decision(None, "light", None, yes=False, interactive=False)
     assert proceed3 is True
 
 
 # --- mode-gating warning / R7, P2 -----------------------------------------------------------
 def test_mode_warns_empty():
-    assert C.mode_warns_empty("structure", [{"type": "paragraph"}]) is True
-    assert C.mode_warns_empty("understand", [{"type": "paragraph"}]) is False
-    assert C.mode_warns_empty("structure", [{"type": "keyValueRegion"}]) is False
+    assert C.mode_warns_empty("light", [{"type": "paragraph"}]) is True
+    assert C.mode_warns_empty("standard", [{"type": "paragraph"}]) is False
+    assert C.mode_warns_empty("light", [{"type": "keyValueRegion"}]) is False
 
 
 # --- CLI error paths (subprocess, plain python3, no deps needed) -----------------------------

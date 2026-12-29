@@ -14,7 +14,7 @@ description: >-
 license: MIT
 metadata:
   author: nutrient-sdk
-  version: "1.0"
+  version: "1.1"
   homepage: "https://www.nutrient.io/api/data-extraction-api/"
   repository: "https://github.com/PSPDFKit-labs/nutrient-skills"
   compatibility: "Requires Python 3.10+, uv, and internet. Works with Claude Code, Codex CLI, Gemini CLI, OpenCode, Cursor, Windsurf, GitHub Copilot, Amp, or any Agent Skills-compatible product."
@@ -88,25 +88,25 @@ If your tenant has migrated to global DWS API keys, a single key set as either
 ## Mode selection
 
 Mode selection for this skill follows the **same rules as `document-extraction-api`** (mode →
-cost → when to use). Pass `--mode` through to the parse call; the default is `structure`.
+cost → when to use). Pass `--mode` through to the parse call; the default is `light`.
 
 | Mode | Cost (cr/pg) | When |
 |------|--------------|------|
 | `text` | 1 | Cheapest; incompatible with spatial — **not usable here** (this skill requires spatial) |
-| `structure` | 1.5 | **Default.** OCR + spatial typed elements with bounds and tables |
-| `understand` | 9 | AI layout: **required for `keyValueRegion` and `formula` elements** |
-| `agentic` | 18 | VLM: adds `altDescription` on pictures |
+| `light` | 1.5 | **Default.** OCR + spatial typed elements with bounds and tables |
+| `standard` | 9 | AI layout: **required for `keyValueRegion` and `formula` elements** |
+| `deep` | 18 | VLM: adds `altDescription` on pictures |
 
 > **Mode-gating — important.** `keyValueRegion` and `formula` elements are **only populated by
-> `understand` mode or higher**. Under the default `structure` mode the key-value and formula
+> `standard` mode or higher**. Under the default `light` mode the key-value and formula
 > chunk paths produce **nothing**. `chunk.py` warns on stderr when KV/formula content would be
-> expected but the mode is too low. To exercise key-value chunking, pass `--mode understand`.
+> expected but the mode is too low. To exercise key-value chunking, pass `--mode standard`.
 
 ## Invocation
 
 ```bash
 uv run scripts/chunk.py --input doc.pdf --out chunks.jsonl \
-  [--doc-id ID] [--mode structure] \
+  [--doc-id ID] [--mode light] \
   [--strategy element|reading-order-window|table-row] [--window-size 512] \
   [--min-confidence 0.0] [--skip-pictures] [--yes]
 ```
@@ -163,7 +163,7 @@ locally and estimates `pages × mode-cost`. If the estimate exceeds **200 credit
 `remainingCredits` when known), it refuses to proceed unless `--yes` is passed or interactive
 confirmation is given. (The extraction skill's 200-credit rule is an agent instruction, not
 enforceable code — this gate is real code here.) For non-PDF inputs where local page count is
-unavailable, the gate requires `--yes` for `understand`/`agentic` runs.
+unavailable, the gate requires `--yes` for `standard`/`deep` runs.
 
 ## Illustrative: passing chunks to an embedder
 
@@ -178,8 +178,8 @@ provider import for your stack — no embedding library is a dependency of this 
   `--output-format markdown`.
 - Do **not** bundle vector-DB or embedding-provider logic into `chunk.py` — the boundary is the
   chunk JSONL.
-- Do **not** expect key-value or formula chunks under the default `structure` mode — they require
-  `--mode understand`.
+- Do **not** expect key-value or formula chunks under the default `light` mode — they require
+  `--mode standard`.
 - Do **not** derive `doc_id` from the filename basename — it breaks cross-document collision
   safety (R15).
 

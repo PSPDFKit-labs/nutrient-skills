@@ -27,9 +27,9 @@ from lib.common import (
 
 EXTRACT_URL = "https://api.nutrient.io/extraction/extract"
 EXTRACT_MODE_COST = {
-    "structure": 7.5,
-    "understand": 15,
-    "agentic": 24,
+    "light": 7.5,
+    "standard": 15,
+    "deep": 24,
 }
 COST_GATE_CREDITS = 200
 MAX_SCHEMA_BYTES = 32 * 1024
@@ -169,9 +169,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--instructions", help="Optional extraction instructions.")
     parser.add_argument(
         "--mode",
-        choices=["structure", "understand", "agentic"],
-        default="understand",
-        help="Parse mode used before field extraction (default: understand).",
+        choices=["light", "standard", "deep"],
+        default="standard",
+        help="Parse mode used before field extraction (default: standard).",
     )
     parser.add_argument(
         "--no-citations",

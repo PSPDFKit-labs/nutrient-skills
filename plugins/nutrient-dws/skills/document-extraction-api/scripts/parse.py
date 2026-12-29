@@ -19,17 +19,17 @@ Output shapes:
   markdown:           response.output.markdown — whole-document Markdown string
 
 Usage examples:
-  # Spatial elements (structure mode) — lowest-cost spatial extraction
+  # Spatial elements (light mode) — lowest-cost spatial extraction
   uv run scripts/parse.py --input doc.pdf --out out.json
 
   # Markdown for RAG / search indexing (text mode — cheapest)
   uv run scripts/parse.py --input doc.pdf --out out.md --output-format markdown --mode text
 
-  # Form / invoice extraction (understand mode — typed elements with confidence)
-  uv run scripts/parse.py --input doc.pdf --out out.json --mode understand
+  # Form / invoice extraction (standard mode — typed elements with confidence)
+  uv run scripts/parse.py --input doc.pdf --out out.json --mode standard
 
-  # Deep visual understanding (agentic mode — VLM descriptions on pictures)
-  uv run scripts/parse.py --input doc.pdf --out out.json --mode agentic --output-format spatial
+  # Deep visual understanding (deep mode — VLM descriptions on pictures)
+  uv run scripts/parse.py --input doc.pdf --out out.json --mode deep --output-format spatial
 """
 
 import argparse
@@ -72,9 +72,9 @@ Output shapes:
     )
     parser.add_argument(
         "--mode",
-        choices=["text", "structure", "understand", "agentic"],
-        default="structure",
-        help="Processing mode controlling cost and extraction depth (default: structure).",
+        choices=["text", "light", "standard", "deep"],
+        default="light",
+        help="Processing mode controlling cost and extraction depth (default: light).",
     )
     parser.add_argument(
         "--output-format",
