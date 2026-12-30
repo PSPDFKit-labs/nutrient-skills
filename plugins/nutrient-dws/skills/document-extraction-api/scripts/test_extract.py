@@ -148,7 +148,7 @@ def test_build_instructions_defaults_to_understand_and_citations():
 
     assert result == {
         "schema": schema,
-        "parseConfig": {"mode": "understand"},
+        "parseConfig": {"mode": "standard"},
         "options": {"includeCitations": True},
     }
 
@@ -157,7 +157,7 @@ def test_build_instructions_supports_no_citations_and_store_run():
     result = E.build_instructions(
         {"type": "object"},
         "Extract the billed total.",
-        "agentic",
+        "deep",
         False,
         True,
     )
@@ -169,7 +169,7 @@ def test_build_instructions_supports_no_citations_and_store_run():
     without_store = E.build_instructions(
         {"type": "object"},
         None,
-        "understand",
+        "standard",
         True,
         False,
     )
@@ -187,7 +187,7 @@ def test_build_instructions_preserves_schema_key_order():
         "title": "Ordered",
     }
 
-    result = E.build_instructions(schema, None, "understand", True, False)
+    result = E.build_instructions(schema, None, "standard", True, False)
     serialized = json.dumps(result, sort_keys=False)
 
     assert list(result["schema"]) == ["type", "properties", "title"]
@@ -195,22 +195,22 @@ def test_build_instructions_preserves_schema_key_order():
 
 
 def test_estimate_cost_includes_extract_surcharge():
-    assert E.estimate_cost(2, "understand") == 30.0
-    assert E.estimate_cost(None, "understand") is None
+    assert E.estimate_cost(2, "standard") == 30.0
+    assert E.estimate_cost(None, "standard") is None
 
 
 def test_preflight_blocks_over_threshold_and_yes_proceeds():
-    assert E.preflight(14, "understand", False) == (
+    assert E.preflight(14, "standard", False) == (
         False,
         "Estimated extraction cost is 210 credits, above the 200-credit "
         "safety gate. Re-run with --yes to proceed.",
     )
-    assert E.preflight(14, "understand", True) == (True, "")
+    assert E.preflight(14, "standard", True) == (True, "")
 
 
 def test_preflight_requires_confirmation_only_for_unknown_or_high_cost():
-    assert E.preflight(1, "understand", False) == (True, "")
-    assert E.preflight(None, "understand", True) == (True, "")
+    assert E.preflight(1, "standard", False) == (True, "")
+    assert E.preflight(None, "standard", True) == (True, "")
 
 
 @pytest.mark.parametrize("source", ["url", "image.png", "unreadable.pdf"])
@@ -226,7 +226,7 @@ def test_unknown_cost_stops_before_request(tmp_path, monkeypatch, capsys, source
     monkeypatch.setattr(E, "_post", lambda *a, **kw: pytest.fail("unexpected request"))
     monkeypatch.setenv("NUTRIENT_EXTRACT_API_KEY", "mock-key")
     with pytest.raises(SystemExit) as exc:
-        E.main([*args, "--schema", str(schema), "--out", str(out), "--mode", "agentic"])
+        E.main([*args, "--schema", str(schema), "--out", str(out), "--mode", "deep"])
     assert exc.value.code == 2
     message = capsys.readouterr().err
     assert "unknown" in message and "--yes" in message
@@ -329,7 +329,7 @@ def test_local_request_wire_shape_safe_write_and_yes_proceeds(
         )
         assert instructions == {
             "schema": schema,
-            "parseConfig": {"mode": "understand"},
+            "parseConfig": {"mode": "standard"},
             "options": {"includeCitations": False},
         }
         return httpx.Response(200, json=SUCCESS_RESPONSE)
@@ -378,7 +378,7 @@ def test_url_request_wire_shape_with_confirmation(
         assert body == {
             "url": document_url,
             "schema": schema,
-            "parseConfig": {"mode": "understand"},
+            "parseConfig": {"mode": "standard"},
             "options": {"includeCitations": True},
             "instructions": "Extract the invoice number.",
             "storeRun": True,

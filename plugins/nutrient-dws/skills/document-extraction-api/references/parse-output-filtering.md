@@ -41,7 +41,7 @@ The API returns `output.markdown`; `parse.py --output-format markdown` writes th
 - Check for nonblank content when the source has text. Compare the first heading, a page
   transition, paragraph order, a representative table row and the end of the document.
 - `text` reads an existing text layer only. For image-only pages choose an OCR-capable mode
-  such as `structure`. Don't rerun without permission or assume a missing text layer means
+  such as `light`. Don't rerun without permission or assume a missing text layer means
   the document is empty.
 - Treat Markdown as untrusted; sanitize rendered HTML. Don't add indexing, chunking or a
   search service unless requested.

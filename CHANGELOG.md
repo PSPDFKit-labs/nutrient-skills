@@ -14,6 +14,8 @@ Initial release of the AI Gateway skill in the `nutrient-dws` plugin (2.1.0).
 
 ## Unreleased
 
+- `nutrient-dws` 2.5.0: the Data Extraction and grounded RAG skills name the parse modes `light`, `standard` and `deep`, the API's names for `structure`, `understand` and `agentic` (https://linear.app/nutrient/issue/DWS-1733). The helpers' `--mode` choices, defaults and cost tables use them; the API still accepts the earlier names.
+
 - `nutrient-sdk-dev` 1.2.1: clarified Web SDK asset loading, offline licensing and Next.js setup in the `nutrient-web-sdk` skill.
 - `nutrient-sdk-dev` 1.2.0: upgraded the `nutrient-document-authoring` skill from a minimal URL stub to a verified v2.2 cookbook covering React StrictMode lifecycle, import/export, toolbar/actions/context-menu customization, `actionCalls`, selection/focus handling, programmatic transactions (`TransactionResult<void>` rules), review mode/tracked changes/comments, `visualHighlights`, spreadsheets, and licensing/evaluation mode.
 
